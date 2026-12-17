@@ -212,6 +212,11 @@ final class Library: ObservableObject {
   func activate() {
     active = true
     if let visit, !visit.preview, visit.day != DeliveryRequest.localDay() { endVisit(visit.id) }
+    if let day = LocalStore.standard.string(forKey: "interruptedMorningDay"),
+      day != DeliveryRequest.localDay()
+    {
+      clearInterruptedFilm()
+    }
     timer?.cancel()
     timer = Task {
       if Notifications.deferred != nil { await openReminder() } else { await sync() }
@@ -450,6 +455,9 @@ final class Library: ObservableObject {
       if ready?.id == episode.id { ready = nil }
       try? FileManager.default.removeItem(at: episode.localFolder)
       films.removeAll { $0.id == episode.id }
+      if let saved: Episode = Self.read("interruptedMorningFilm"), saved.id == episode.id {
+        clearInterruptedFilm()
+      }
       Self.save(films, "films")
       announce("Reel removed")
     } catch { announce(Companion.message(error)) }
@@ -530,11 +538,27 @@ final class Library: ObservableObject {
       await self.drain()
     }
   }
-  func replaceVisitFilm(_ id: UUID) {
-    guard visit?.id == id, visitNeedsNewReel else { return }
+  func clearInterruptedFilm() {
+    LocalStore.standard.removeObject(forKey: "interruptedMorningFilm")
+    LocalStore.standard.removeObject(forKey: "interruptedMorningDay")
+    #if CASTLE_PHONE
+      if !importingBrief { PhoneEdition.prune(keeping: [films.first?.id, playback?.id]) }
+    #endif
+  }
+
+  @discardableResult
+  func replaceVisitFilm(_ id: UUID) -> Bool {
+    guard let visit, visit.id == id, visitNeedsNewReel else { return false }
+    if let pass = visit.pass {
+      guard visit.day == DeliveryRequest.localDay(),
+        (try? MorningGate.device.replaceMissing(pass)) == true
+      else { return false }
+      clearInterruptedFilm()
+    }
     endVisit(id)
     page = .reels
     makingReel = connected
+    return true
   }
   private func queueDelivery(_ request: DeliveryRequest) async {
     if let visit, request != .firstOpen(visit.id) { endVisit(visit.id) }
@@ -562,6 +586,19 @@ final class Library: ObservableObject {
       if active && deliveryPending { await sync() }
     }
   }
+  private func openSelectedFilm(_ visit: MorningVisit, request: DeliveryRequest) async {
+    if let film = preferred, visit.preview || current.replay || !connected || !personalIsSaved {
+      await play(film, request: request)
+    } else if visit.preview {
+      visitNeedsNewReel = true
+      clearDelivery("There’s no reel for this close yet. Create one in Reels and try again.")
+    } else if !connected {
+      clearDelivery(Companion.offline)
+    } else if !running {
+      generate(autoplay: true)
+    }
+  }
+
   func resumeDelivery() async {
     if let visit, !visit.preview, visit.day != DeliveryRequest.localDay() {
       endVisit(visit.id)
@@ -596,9 +633,14 @@ final class Library: ObservableObject {
           $0.id == filmID && FileManager.default.fileExists(atPath: $0.video.path) ? $0 : nil
         }
         guard let film = all.first(where: { $0.id == filmID }) ?? saved else {
-          visitNeedsNewReel = connected
-          clearDelivery(
-            connected ? "The reel you started is no longer available." : Companion.offline)
+          #if CASTLE_PHONE
+            visitNeedsNewReel = true
+            clearDelivery("The reel you started is no longer saved. Choose a new brief in Reels.")
+          #else
+            visitNeedsNewReel = connected
+            clearDelivery(
+              connected ? "The reel you started is no longer available." : Companion.offline)
+          #endif
           return
         }
         let offset = pass.seconds.isFinite ? max(0, min(pass.seconds, film.duration - 0.25)) : 0
@@ -614,22 +656,14 @@ final class Library: ObservableObject {
           return
         }
         target = scheduled
-      } else if !visit.preview, options.enabled, let scheduled = morningJob,
+      } else if !visit.preview, visit.pass?.replacing != true, options.enabled,
+        let scheduled = morningJob,
         scheduled.alertDate == today
       {
         visitJobID = scheduled.id
         target = scheduled
       } else {
-        if let film = preferred, visit.preview || current.replay || !connected || !personalIsSaved {
-          await play(film, request: request)
-        } else if visit.preview {
-          visitNeedsNewReel = true
-          clearDelivery("There’s no reel for this close yet. Create one in Reels and try again.")
-        } else if !connected {
-          clearDelivery(Companion.offline)
-        } else if !running {
-          generate(autoplay: true)
-        }
+        await openSelectedFilm(visit, request: request)
         return
       }
     case .preview:
@@ -704,6 +738,15 @@ final class Library: ObservableObject {
             ? "Render cancelled." : "This reel is unavailable. Open Reels to make a new one."))
       return
     }
+    // A scheduled job belongs to the settings at render time. An automatic
+    // first open must respect a later change of edition or trading day.
+    if let visit, visitJobID == job.id,
+      film.provider != current.provider || film.asOf != current.asOf
+    {
+      visitJobID = nil
+      await openSelectedFilm(visit, request: request)
+      return
+    }
     await play(film, request: request)
   }
   func play(_ episode: Episode, from time: Double = 0, request: DeliveryRequest? = nil) async {
@@ -725,11 +768,20 @@ final class Library: ObservableObject {
           endVisit(visit.id)
           return
         }
+        if let visit, !visit.preview, visit.pass?.filmID == nil,
+          episode.provider != current.provider || episode.asOf != current.asOf
+        {
+          clearDelivery("Your portfolio changed. Retry to open the matching close.")
+          return
+        }
         clearDelivery()
       }
       seekingChapter = time
       if let visit {
-        if visit.pass != nil { Self.save(episode, "interruptedMorningFilm") }
+        if visit.pass != nil {
+          Self.save(episode, "interruptedMorningFilm")
+          LocalStore.standard.set(visit.day, forKey: "interruptedMorningDay")
+        }
         visitFilm = episode
       } else {
         playback = episode

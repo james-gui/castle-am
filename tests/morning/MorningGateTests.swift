@@ -50,6 +50,7 @@ struct MorningGateTests {
     try windows(root.appendingPathComponent("window"))
     try lifecycle(root.appendingPathComponent("lifecycle"))
     try playback(root.appendingPathComponent("playback"))
+    try replacement(root.appendingPathComponent("replacement"))
     try handoffs(root.appendingPathComponent("handoffs"))
     try boundaries(root.appendingPathComponent("boundaries"))
     try clocks(root.appendingPathComponent("clock"))
@@ -60,6 +61,31 @@ struct MorningGateTests {
       try processes(root.appendingPathComponent("processes"))
     #endif
     print("MorningGate tests passed")
+  }
+
+  static func replacement(_ directory: URL) throws {
+    let gate = MorningGate(directory: directory)
+    try gate.save(on)
+    let token = try gate.claim(at: now, in: la)!
+    let initial = try gate.start(token, at: now, in: la)!
+    try gate.checkpoint(initial, filmID: "removed", seconds: 5, at: now + 5, in: la)
+    try check(gate.replaceMissing(initial, at: now + 6, in: la))
+    try check(!gate.finish(initial, at: now + 7, in: la))
+    try check(!gate.skip(initial, at: now + 7, in: la))
+    try gate.checkpoint(initial, filmID: "removed", seconds: 9, at: now + 9, in: la)
+    let pending = try gate.pending(at: now + 10, in: la)!
+    try check(pending.filmID == nil && pending.seconds == 0 && pending.replacing == true)
+    try check(gate.status(at: now + 11, in: la) == .unfinished)
+    let reopened = MorningGate(directory: directory)
+    let next = try reopened.claim(at: now + 12, in: la)!
+    let active = try reopened.start(next, at: now + 13, in: la)!
+    try check(active.replacing == true && active.token != pending.token)
+    try reopened.checkpoint(active, filmID: "replacement", seconds: 1, at: now + 14, in: la)
+    let saved = try reopened.pending(at: now + 15, in: la)!
+    try check(saved.filmID == "replacement" && saved.replacing == nil)
+    try check(reopened.finish(active, at: now + 20, in: la))
+    try check(!gate.replaceMissing(active, at: now + 21, in: la))
+    print("Replacement is unfinished until the next reel completes")
   }
 
   static func playback(_ folder: URL) throws {

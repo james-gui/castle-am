@@ -25,6 +25,8 @@ struct MorningPass: Codable, Equatable, Sendable {
   let token: String
   let filmID: String?
   let seconds: Double
+  // Optional to keep existing checkpoints readable across upgrades.
+  var replacing: Bool? = nil
 }
 
 /// One outstanding foreground request per day or started player. A failed
@@ -119,7 +121,8 @@ struct MorningGate: Sendable {
         return nil
       }
       let pass = MorningPass(
-        token: id.uuidString, filmID: claim.pass?.filmID, seconds: claim.pass?.seconds ?? 0)
+        token: id.uuidString, filmID: claim.pass?.filmID, seconds: claim.pass?.seconds ?? 0,
+        replacing: claim.pass?.replacing)
       claim.pass = pass
       claim.updatedAt = now
       try store(claim, day)
@@ -153,6 +156,25 @@ struct MorningGate: Sendable {
       claim.pass = MorningPass(token: current.token, filmID: filmID, seconds: seconds)
       claim.updatedAt = now
       try store(claim, day)
+    }
+  }
+
+  /// The selected movie is missing and the viewer requested a replacement.
+  /// Reset the movie identity while keeping today's requirement unfinished.
+  func replaceMissing(_ pass: MorningPass, at now: Date = Date(), in zone: TimeZone = .current)
+    throws -> Bool
+  {
+    try transaction {
+      let day = try key(now, zone)
+      guard var claim = try openClaim(day), claim.pass?.token == pass.token,
+        now >= claim.progressDate
+      else { return false }
+      let nonce = UUID()
+      claim.nonce = nonce
+      claim.pass = MorningPass(token: nonce.uuidString, filmID: nil, seconds: 0, replacing: true)
+      claim.updatedAt = now
+      try store(claim, day)
+      return true
     }
   }
 

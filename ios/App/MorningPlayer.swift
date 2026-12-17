@@ -7,6 +7,7 @@ struct MorningPlayback: View {
   @EnvironmentObject private var library: Library
   @Environment(\.scenePhase) private var phase
   @StateObject private var movie = Projection()
+  @AppStorage("morningMuted") private var muted = false
   @State private var leaving = false
   @State private var outcome: MorningOutcome?
   @State private var progressIssue = false
@@ -34,6 +35,7 @@ struct MorningPlayback: View {
       guard let film, outcome == nil else { return }
       let start = library.seekingChapter
       checkpoint(at: start)
+      movie.muted = muted
       movie.load(film, at: start, autoplay: !leaving && phase == .active)
       if leaving { resumeOnCancel = true }
     }
@@ -97,6 +99,7 @@ struct MorningPlayback: View {
           movie.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 33
         ) {
           movie.muted.toggle()
+          muted = movie.muted
         }
       }.padding(.horizontal, 10).padding(.bottom, 5)
       ZStack {
@@ -105,7 +108,7 @@ struct MorningPlayback: View {
           VStack(spacing: 16) {
             Heading("Playback interrupted")
             Button("Retry playback") { toggle(film) }.buttonStyle(ActionStyle())
-            Button("Skip this reel") { skip() }.frame(minHeight: 44)
+            Button(visit.preview ? "Close preview" : "Skip today") { skip() }.frame(minHeight: 44)
           }.padding(24).background(Color.black)
         } else if movie.preparing {
           ProgressView().tint(Color.mintGreen)
@@ -169,7 +172,7 @@ struct MorningPlayback: View {
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
           if library.visitNeedsNewReel {
             Button(library.connected ? "Create new reel" : "Open Reels") {
-              if retire() { library.replaceVisitFilm(visit.id) }
+              if !library.replaceVisitFilm(visit.id) { outcome = .unsaved }
             }.buttonStyle(ActionStyle())
           } else {
             Button("Retry") { Task { await library.retryVisit(visit.id) } }.buttonStyle(
@@ -224,6 +227,7 @@ struct MorningPlayback: View {
     } else if let pass = visit.pass, visit.day == DeliveryRequest.localDay(),
       (try? MorningGate.device.finish(pass)) == true
     {
+      library.clearInterruptedFilm()
       library.watched(film, 0)
       outcome = .watched
     } else {
@@ -250,6 +254,7 @@ struct MorningPlayback: View {
       return
     }
     if retire() {
+      library.clearInterruptedFilm()
       library.stopVisitDelivery(visit.id)
       movie.stop()
       outcome = .skipped

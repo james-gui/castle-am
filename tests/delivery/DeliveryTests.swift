@@ -182,6 +182,7 @@ func film(_ id: String) -> Episode {
     await referenceMix()
     returnDestinations()
     await scheduledVisit()
+    await changedMorningEdition()
     await resumePinnedVisit()
     await resumePositionBounds()
     await missingPinnedVisit()
@@ -654,6 +655,42 @@ extension DeliveryTests {
     check(library.playback?.id == "scheduled" && library.visit == nil && library.visitFilm == nil,
           "The normal shortcut must take over with an ordinary player")
     library.deactivate()
+  }
+
+  static func changedMorningEdition() async {
+    for scenario in ["replay", "personal", "oldClose", "replacing"] {
+      Stub.reset()
+      Stub.settings.enabled = true
+      let replay = scenario == "replay"
+      Stub.settings.edition = replay ? "replay" : "personal"
+      Stub.personal = personalMarket()
+      var prior = scenario == "personal" ? film("prior") : personalFilm("prior")
+      if scenario == "oldClose" { prior.asOf = "2025-10-29" }
+      let selected = replay ? film("selected") : personalFilm("selected")
+      Stub.films = [selected, prior]
+      Stub.morning = job("scheduled", state: scenario == "replacing" ? "failed" : "ready",
+                       day: today, episode: prior.id)
+      let library = await activated()
+      let pass = MorningPass(token: UUID().uuidString, filmID: nil, seconds: 0,
+                            replacing: scenario == "replacing" ? true : nil)
+      let visit = MorningVisit(destination: .instagram, pass: pass)
+      await library.beginVisit(visit)
+      checkFilm(library, visit, selected.id)
+      let saved: Episode? = Library.read("interruptedMorningFilm")
+      check(saved?.id == selected.id, "The resume record should refer to the selected market")
+      library.clearInterruptedFilm()
+      check(Stub.defaults.data(forKey: "interruptedMorningFilm") == nil
+        && Stub.defaults.string(forKey: "interruptedMorningDay") == nil,
+        "Clear the interrupted transcript after a terminal decision")
+      library.endVisit(visit.id)
+      if scenario != "replacing" {
+        Notifications.deferred = .morning(today)
+        await library.openReminder()
+        check(library.playback?.id == prior.id, "An explicit alert still identifies its own film")
+      }
+      library.deactivate()
+    }
+    print("Changed market, changed date, interrupted recovery, cleanup and explicit reminders passed")
   }
 
   static func resumePinnedVisit() async {
