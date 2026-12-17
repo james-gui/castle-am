@@ -1,0 +1,113 @@
+{
+  "id": "arcade",
+  "createdAt": "2026-12-17T03:18:48Z",
+  "asOf": "2025-10-31",
+  "provider": "Historical replay",
+  "lead": "AMZN",
+  "change": 440.89,
+  "total": 44278.65,
+  "voice": "heart",
+  "music": true,
+  "length": "full",
+  "style": {
+    "treatment": "pixel",
+    "motion": "snap",
+    "palette": [
+      "#CEFA68",
+      "#181E21",
+      "#FAFFF2"
+    ],
+    "texture": "clean",
+    "type": "kinetic",
+    "cut": "hard",
+    "pace": 1.1
+  },
+  "director": "Astra",
+  "title": "How Amazon moved more than your portfolio",
+  "duration": 32.96179166666667,
+  "chapters": [
+    {
+      "id": "intro",
+      "symbol": "AMZN",
+      "at": 0.0,
+      "duration": 5.749291666666666,
+      "text": "You finished Friday up $441. How did one stock move more than all eight together?",
+      "title": "Your portfolio",
+      "stat": "+$440.89"
+    },
+    {
+      "id": "lead",
+      "symbol": "AMZN",
+      "at": 5.749291666666666,
+      "duration": 5.832166666666667,
+      "text": "Amazon rose 9.6%. Your 24 shares added $513.",
+      "title": "Amazon",
+      "stat": "+$512.64"
+    },
+    {
+      "id": "news",
+      "symbol": "AMZN",
+      "at": 11.581458333333334,
+      "duration": 4.77275,
+      "text": "Here's the twist. Amazon's cloud business brought in just 18% of sales.",
+      "title": "Inside Amazon",
+      "stat": "18%",
+      "source": {
+        "symbol": "AMZN",
+        "id": "disclosure-AMZN-2025-10-30",
+        "title": "Amazon’s cloud unit earned nearly two thirds of operating profit",
+        "source": "Amazon",
+        "publishedAt": "2025-10-30T20:13:01Z",
+        "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/amzn-20250930xex991.htm",
+        "summary": "Amazon Web Services provided $33.006B of $180.169B in sales and $11.434B of $17.422B in operating profit. Both shares use the reported numbers. Amazon’s overall profit included $2.5B for a legal settlement and $1.8B in estimated severance costs.",
+        "timestampSource": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/0001018724-25-000121-index.htm"
+      }
+    },
+    {
+      "id": "news",
+      "symbol": "AMZN",
+      "at": 16.354208333333332,
+      "duration": 2.873291666666667,
+      "text": "Its share of operating profit? Nearly two thirds.",
+      "title": "Operating profit",
+      "stat": "66%",
+      "source": {
+        "symbol": "AMZN",
+        "id": "disclosure-AMZN-2025-10-30",
+        "title": "Amazon’s cloud unit earned nearly two thirds of operating profit",
+        "source": "Amazon",
+        "publishedAt": "2025-10-30T20:13:01Z",
+        "url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/amzn-20250930xex991.htm",
+        "summary": "Amazon Web Services provided $33.006B of $180.169B in sales and $11.434B of $17.422B in operating profit. Both shares use the reported numbers. Amazon’s overall profit included $2.5B for a legal settlement and $1.8B in estimated severance costs.",
+        "timestampSource": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/0001018724-25-000121-index.htm"
+      }
+    },
+    {
+      "id": "second",
+      "symbol": "TSLA",
+      "at": 19.2275,
+      "duration": 2.840375,
+      "text": "Tesla also added $198.",
+      "title": "Tesla",
+      "stat": "+$197.52"
+    },
+    {
+      "id": "recap",
+      "symbol": "AMZN",
+      "at": 22.067875,
+      "duration": 7.12625,
+      "text": "Of the remaining 6, Meta cost you $145. All 6 together cost you $269.",
+      "title": "The rest",
+      "stat": "−$269.27"
+    },
+    {
+      "id": "outro",
+      "symbol": "AMZN",
+      "at": 29.194125,
+      "duration": 3.7676666666666665,
+      "text": "That leaves you with $44,279.",
+      "title": "Closing balance",
+      "stat": "$44,278.65"
+    }
+  ]
+}
