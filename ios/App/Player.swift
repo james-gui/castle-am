@@ -21,7 +21,35 @@ struct MovieSurface: UIViewRepresentable {
   static func dismantleUIView(_ view: Surface, coordinator: ()) { view.playerLayer.player = nil }
 }
 
-struct ExportSheet: UIViewControllerRepresentable {
+struct ExportSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var continueToExport = false
+  let item: Episode
+  var body: some View {
+    if item.replay || continueToExport {
+      VideoActivity(item: item)
+    } else {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          Image(systemName: "lock.shield").font(.system(size: 30)).foregroundStyle(Color.mintGreen)
+          Text("Keep this reel private").font(.title2.weight(.semibold))
+          Text(
+            "This video includes portfolio amounts and data from Massive. Save a copy for yourself. For a video you can share with others, use Reels → Replays."
+          )
+          .font(.body).foregroundStyle(Color.labelSoft).fixedSize(horizontal: false, vertical: true)
+          Button("Continue to export") {
+            continueToExport = true
+          }.buttonStyle(ActionStyle())
+          Button("Cancel") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
+        }.padding(24)
+      }.presentationBackground(Color.base).presentationDragIndicator(.visible)
+        .foregroundStyle(.white).preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+    }
+  }
+}
+
+private struct VideoActivity: UIViewControllerRepresentable {
   let item: Episode
   func makeUIViewController(context: Context) -> UIActivityViewController {
     // Give Messages and Files a useful name while keeping the render cache immutable.
