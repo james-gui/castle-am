@@ -26,6 +26,10 @@ final class Library: ObservableObject {
   #endif
   #if CASTLE_PHONE
     @Published private(set) var importingBrief = false
+    @Published private(set) var dailyFolder: PhoneFolder?
+    @Published private(set) var folderIssue: String?
+    @Published private(set) var folderCheck: Date?
+    private var checkedForDelivery = false
   #endif
   @Published var page: SectionID = .portfolio
   @Published var makingReel = false
@@ -87,6 +91,7 @@ final class Library: ObservableObject {
     references = Self.read("references") ?? []
     activeMix = defaults.bool(forKey: "activeMix")
     #if CASTLE_PHONE
+      dailyFolder = Self.read("dailyFolder")
       if let edition = PhoneEdition.load() {
         personal = edition.market
         films = [edition.episode]
@@ -308,8 +313,11 @@ final class Library: ObservableObject {
   var marketCheckSummary: String {
     #if CASTLE_PHONE
       if let personal {
-        return "Saved close · " + dateLabel(personal.asOf)
-          + ". Import a new brief to update prices and reporting."
+        let status =
+          dailyFolder != nil
+          ? (folderIssue ?? "Your daily folder is checked before each new morning reel.")
+          : "Import a new brief to update prices and reporting."
+        return "Saved close · " + dateLabel(personal.asOf) + ". " + status
       }
     #endif
     if !connected { return Companion.offline }
@@ -446,6 +454,7 @@ final class Library: ObservableObject {
       #if CASTLE_PHONE
         guard !importingBrief, films.first?.id == episode.id else { return }
         try PhoneEdition.remove(episode)
+        disconnectFolder()
         personal = nil
         options.edition = "replay"
         saveOptions()
@@ -466,18 +475,71 @@ final class Library: ObservableObject {
     func importBrief(from source: URL) async throws {
       guard !importingBrief else { throw PhoneEdition.Issue.invalid }
       importingBrief = true
-      defer { importingBrief = false }
+      defer { finishImport() }
       let packet = try await PhoneEdition.install(from: source)
+      accept(packet, select: true)
+    }
+
+    func connectFolder(_ folder: PhoneFolder) async {
+      guard !importingBrief else { return }
+      dailyFolder = folder
+      folderCheck = nil
+      if personal == nil && options.edition != "personal" {
+        // An empty folder may get its first edition after setup has finished.
+        options.edition = "personal"
+        saveOptions()
+      }
+      Self.save(folder, "dailyFolder")
+      await updateFromFolder(select: true)
+    }
+
+    func disconnectFolder() {
+      guard !importingBrief else { return }
+      dailyFolder = nil
+      folderCheck = nil
+      folderIssue = nil
+      LocalStore.standard.removeObject(forKey: "dailyFolder")
+    }
+
+    func updateFromFolder(select: Bool = false, for request: DeliveryRequest? = nil) async {
+      guard !importingBrief, let dailyFolder else { return }
+      importingBrief = true
+      defer { finishImport() }
+      do {
+        let data = try await dailyFolder.latest(wait: request == nil ? .seconds(12) : .seconds(3))
+        if let request, delivery != request { return }
+        let packet = try await PhoneEdition.install(data, newerOnly: true)
+        accept(packet, select: select)
+        folderIssue = nil
+        folderCheck = Date()
+      } catch is CancellationError {
+        checkedForDelivery = false
+      } catch {
+        folderIssue =
+          (error as? PhoneFolder.Issue)?.errorDescription
+          ?? (error as? PhoneEdition.Issue)?.errorDescription
+          ?? "Can’t open the daily folder. Check Files or choose the folder again."
+      }
+    }
+
+    private func finishImport() {
+      importingBrief = false
+      if deliveryPending && !currentRoute { Task { await resumeDelivery() } }
+    }
+
+    private func accept(_ packet: PhoneEdition, select: Bool) {
       personal = packet.market
       films = [packet.episode]
       ready = nil
-      options.edition = "personal"
-      options.style = packet.episode.style
-      options.length = packet.episode.length
-      options.music = packet.episode.music
-      options.voice = packet.episode.voice
-      activeMix = false
-      saveOptions()
+      if select {
+        options.edition = "personal"
+        options.style = packet.episode.style
+        options.length = packet.episode.length
+        options.music = packet.episode.music
+        options.voice = packet.episode.voice
+        activeMix = false
+        saveOptions()
+      }
       let pinned = try? MorningGate.device.pending()?.filmID
       PhoneEdition.prune(keeping: [packet.episode.id, pinned, visitFilm?.id, playback?.id])
     }
@@ -569,6 +631,9 @@ final class Library: ObservableObject {
     if active { await sync() }
   }
   private func clearDelivery(_ message: String? = nil) {
+    #if CASTLE_PHONE
+      checkedForDelivery = false
+    #endif
     delivery = nil
     retry?.cancel()
     retry = nil
@@ -607,16 +672,36 @@ final class Library: ObservableObject {
     guard active, !deliveryBlocked, sheets.isEmpty, !makingReel, !currentRoute, fetching == nil,
       playback == nil, pendingPlay == nil, let request = delivery
     else { return }
+    #if CASTLE_PHONE
+      guard !importingBrief else { return }
+    #endif
     currentRoute = true
     defer {
       currentRoute = false
       // A fast foreground return may have tried to resume while this route
       // was still waiting for cancellation. Give the same request another turn.
-      if Task.isCancelled && active && delivery == request {
+      if active && deliveryPending && (Task.isCancelled || delivery != request) {
         Task { await resumeDelivery() }
       }
     }
     if visit == nil { page = .reels }
+    #if CASTLE_PHONE
+      // A replay, preview, or resumed visit always keeps its original movie.
+      if dailyFolder != nil, !checkedForDelivery, options.edition == "personal",
+        request != .preview, visit?.preview != true, visit?.pass?.filmID == nil
+      {
+        checkedForDelivery = true
+        await updateFromFolder(for: request)
+        guard active, !Task.isCancelled, delivery == request, sheets.isEmpty,
+          !deliveryBlocked, playback == nil
+        else { return }
+      }
+      if options.edition == "personal", checkedForDelivery, let folderIssue, personal == nil {
+        // Never substitute the historical Amazon replay for a missing personal update.
+        clearDelivery(folderIssue)
+        return
+      }
+    #endif
     let today = DeliveryRequest.localDay()
     let target: Job?
     switch request {

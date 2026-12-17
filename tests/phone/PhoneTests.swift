@@ -92,6 +92,86 @@ struct PhoneTests {
     }
   }
 
+  private static func dailyFolder(_ sample: Fixture, in scratch: URL) async throws {
+    let fm = FileManager.default
+    let shared = scratch.appending(path: "Daily", directoryHint: .isDirectory)
+    try fm.createDirectory(at: shared, withIntermediateDirectories: false)
+    let endpoint = shared.appending(path: "Latest.castlebrief")
+    let cache = scratch.appending(path: "FolderCache", directoryHint: .isDirectory)
+    let initial = try PhoneFolder.choose(shared)
+    let saved = try JSONEncoder().encode(initial)
+    let folder = try JSONDecoder().decode(PhoneFolder.self, from: saved)
+    let other = shared.appending(path: "Other.castlebrief")
+    try sample.packet().write(to: other, options: .atomic)
+    do {
+      _ = try await folder.latest()
+      throw Failure("Used a different filename")
+    } catch PhoneFolder.Issue.missing {}
+    try fm.createSymbolicLink(at: endpoint, withDestinationURL: other)
+    do {
+      _ = try await folder.latest()
+      throw Failure("Followed a symbolic link")
+    } catch PhoneFolder.Issue.denied {}
+    try fm.removeItem(at: endpoint)
+    func checkFolder() async throws -> PhoneEdition {
+      let data = try await folder.latest()
+      return try await PhoneEdition.install(data, in: cache, newerOnly: true)
+    }
+    try sample.packet().write(to: endpoint, options: .atomic)
+    let original = try await checkFolder()
+    try sample.verify(original, in: cache)
+    let repeated = try await checkFolder()
+    try sample.verify(repeated, in: cache)
+    var update = sample
+    update.episode.id = "11111111111111111111111111111111"
+    update.episode.createdAt = "2025-10-31T21:26:05.120Z"
+    try update.packet().write(to: endpoint, options: .atomic)
+    let fresh = try await checkFolder()
+    try update.verify(fresh, in: cache)
+    try sample.packet().write(to: endpoint, options: .atomic)
+    do {
+      _ = try await checkFolder()
+      throw Failure("A delayed folder update replaced a newer reel")
+    } catch PhoneEdition.Issue.older {}
+    var invalid = sample
+    invalid.episode.createdAt = "not a date"
+    try invalid.packet().write(to: endpoint, options: .atomic)
+    do {
+      _ = try await checkFolder()
+      throw Failure("Accepted an undated folder update")
+    } catch PhoneEdition.Issue.invalid {}
+    try Data([0]).write(to: endpoint, options: .atomic)
+    do {
+      _ = try await checkFolder()
+      throw Failure("Accepted a partially synced file")
+    } catch PhoneEdition.Issue.invalid {}
+    try update.verify(PhoneEdition.load(in: cache), in: cache)
+    let release = DispatchSemaphore(value: 0)
+    do {
+      defer { release.signal() }
+      _ = try await PhoneFolder.bounded(wait: .milliseconds(30)) {
+        _ = release.wait(timeout: .now() + 2)
+        return Data([0])
+      }
+      throw Failure("A stalled provider blocked the deadline")
+    } catch PhoneFolder.Issue.busy {}
+    let task = Task {
+      try await PhoneFolder.bounded(wait: .seconds(4)) {
+        _ = release.wait(timeout: .now() + 2)
+        return Data([0])
+      }
+    }
+    task.cancel()
+    release.signal()
+    do {
+      _ = try await task.value
+      throw Failure("A cancelled folder read still returned data")
+    } catch is CancellationError {}
+    print(
+      "Folder selection, relaunch, named file, symlink refusal, update order, cancellation and timeout passed"
+    )
+  }
+
   static func run() async throws {
     let fm = FileManager.default
     let scratch = fm.temporaryDirectory.appending(
@@ -121,6 +201,7 @@ struct PhoneTests {
     try await install(good)
     try await install(good, cachedSize: true)
     print("Offline binary import, repeat import and cached relaunch passed")
+    try await dailyFolder(good, in: scratch)
 
     var failures = [String]()
     var checks = 0

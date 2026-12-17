@@ -9,6 +9,9 @@ struct SettingsView: View {
   @EnvironmentObject private var library: Library
   @State private var morning = false
   @State private var redirect = false
+  #if CASTLE_PHONE
+    @State private var showDailyFolder = false
+  #endif
   @State private var redirectStatus = "Off"
   @Environment(\.scenePhase) private var phase
   private func updateRedirect() {
@@ -49,7 +52,14 @@ struct SettingsView: View {
               }
             }
             ImportPhoneBrief()
+            Hairline()
+            row(
+              "Daily folder", "folder",
+              library.dailyFolder == nil
+                ? "Connect" : library.folderIssue == nil ? "Connected" : "Check folder"
+            ) { showDailyFolder = true }
           }.padding(16).tile(17)
+            .sheet(isPresented: $showDailyFolder) { DailyFolderSheet().castleSheet() }
         #else
           HStack(spacing: 14) {
             CastleMark().fill(Color.mintGreen).frame(width: 29, height: 27)
@@ -218,7 +228,7 @@ struct EditionSheet: View {
                 }
               }
             SmallNote(
-              "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator."
+              "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator unless you export them or connect a daily folder."
             )
           #endif
         }.padding(.horizontal, 20).padding(.vertical, 12)
@@ -280,7 +290,9 @@ struct MorningSheet: View {
           }.padding(.horizontal, 16).tile().disabled(busy)
           #if CASTLE_PHONE
             SmallNote(
-              "The reminder opens the brief saved on this phone. Import a new close to update it. Your morning redirect works separately."
+              library.dailyFolder == nil
+                ? "The reminder opens the saved brief. Import a new close or connect a daily folder to update it. The redirect works separately."
+                : "Opening this reminder checks your daily folder for a new close. The redirect works separately."
             )
           #else
             SmallNote(

@@ -12,13 +12,14 @@ struct PhoneEdition: Codable, Sendable {
     .appending(path: "PhoneBriefs", directoryHint: .isDirectory)
 
   enum Issue: LocalizedError {
-    case invalid, tooLarge, mismatch, media, conflict
+    case invalid, tooLarge, mismatch, media, conflict, older
     var errorDescription: String? {
       switch self {
       case .invalid: "Choose a .castlebrief file from Prepare iPhone Brief on your Mac."
       case .tooLarge: "The brief is too large. Export a shorter reel on your Mac."
       case .mismatch: "The reel doesn’t match the portfolio. Export the brief again."
       case .media: "The video, narration or cover is incomplete. Export the brief again."
+      case .older: "The brief in this folder is older than the one on your phone."
       case .conflict:
         "A different movie already uses this identifier. Make a fresh reel on your Mac."
       }
@@ -49,10 +50,14 @@ struct PhoneEdition: Codable, Sendable {
   }
 
   static func install(from source: URL, in root: URL = directory) async throws -> PhoneEdition {
-    let fm = FileManager.default
     guard source.isFileURL, root.isFileURL else { throw Issue.invalid }
     let permission = source.startAccessingSecurityScopedResource()
     defer { if permission { source.stopAccessingSecurityScopedResource() } }
+    return try await install(try readPacket(source), in: root)
+  }
+
+  static func readPacket(_ source: URL) throws -> Data {
+    guard source.isFileURL else { throw Issue.invalid }
     var current = source
     current.removeAllCachedResourceValues()
     let info = try current.resourceValues(forKeys: [
@@ -61,8 +66,21 @@ struct PhoneEdition: Codable, Sendable {
     guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Issue.invalid }
     let mb = 1_048_576
     guard let size = info.fileSize, size <= 88 * mb else { throw Issue.tooLarge }
-    let raw = try Data(contentsOf: source, options: [.mappedIfSafe])
-    guard raw.count == size, raw.starts(with: "bplist00".utf8),
+    let file = try FileHandle(forReadingFrom: source)
+    defer { try? file.close() }
+    guard let raw = try file.read(upToCount: size + 1), raw.count == size else {
+      throw Issue.invalid
+    }
+    return raw
+  }
+
+  static func install(_ raw: Data, in root: URL = directory, newerOnly: Bool = false)
+    async throws -> PhoneEdition
+  {
+    try Task.checkCancellation()
+    let mb = 1_048_576
+    let fm = FileManager.default
+    guard root.isFileURL, raw.count <= 88 * mb, raw.starts(with: "bplist00".utf8),
       let packet = try? PropertyListDecoder().decode(Packet.self, from: raw),
       packet.version == 1
     else { throw Issue.invalid }
@@ -75,6 +93,17 @@ struct PhoneEdition: Codable, Sendable {
     else { throw Issue.invalid }
     let edition = PhoneEdition(market: book, episode: film)
     try edition.validate()
+    if newerOnly {
+      guard let stamped = Self.timestamp(film.createdAt) else { throw Issue.invalid }
+      if let saved = load(in: root) {
+        if saved.episode.id == film.id { return saved }
+        let previous = Self.timestamp(saved.episode.createdAt) ?? Date.distantPast
+        guard
+          film.asOf > saved.episode.asOf
+            || (film.asOf == saved.episode.asOf && stamped > previous)
+        else { throw Issue.older }
+      }
+    }
 
     // Never unpack a supplied path. Only the fixed media names and an already
     // validated opaque ID can be written below Application Support.
@@ -100,8 +129,17 @@ struct PhoneEdition: Codable, Sendable {
     // Commit only after the files are playable. An interrupted or invalid
     // import always leaves the prior close available on the next launch.
     let index = try JSONEncoder().encode(edition)
+    try Task.checkCancellation()
     try index.write(to: root.appending(path: "current.json"), options: .atomic)
     return edition
+  }
+
+  private static func timestamp(_ raw: String) -> Date? {
+    guard raw.utf8.count <= 50 else { return nil }
+    let iso = ISO8601DateFormatter()
+    if let date = iso.date(from: raw) { return date }
+    iso.formatOptions.insert(.withFractionalSeconds)
+    return iso.date(from: raw)
   }
 
   private func validate() throws {
@@ -278,7 +316,7 @@ extension PhoneEdition {
           Text(message).font(.footnote).foregroundStyle(Color.loss)
         } else {
           SmallNote(
-            "Use Prepare iPhone Brief on your Mac, then choose the .castlebrief file in Files. Import replaces the saved close and reel on this phone."
+            "Choose a .castlebrief from your Mac to replace the saved close and reel."
           )
         }
       }

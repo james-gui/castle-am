@@ -84,6 +84,14 @@ struct MorningPlayback: View {
     }
   }
 
+  private func label(for film: Episode) -> String {
+    #if CASTLE_PHONE
+      return film.replay ? film.label : "Saved close"
+    #else
+      return film.replay || !library.personalIsSaved ? film.label : "Saved close"
+    #endif
+  }
+
   private func player(_ film: Episode) -> some View {
     VStack(spacing: 0) {
       HStack(spacing: 9) {
@@ -91,7 +99,8 @@ struct MorningPlayback: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(visit.preview ? "Preview" : "Morning brief").font(
             .system(size: 15, weight: .semibold))
-          Text(film.label + " · " + dateLabel(film.asOf)).font(.caption).foregroundStyle(Color.hint)
+          Text(label(for: film) + " · " + dateLabel(film.asOf)).font(.caption).foregroundStyle(
+            Color.hint)
         }
         Spacer()
         RoundAction(
@@ -149,6 +158,11 @@ struct MorningPlayback: View {
             systemImage: "lock"
           ).foregroundStyle(Color.mintGreen)
         }.font(.system(size: 14, weight: .medium))
+        #if CASTLE_PHONE
+          if !film.replay, library.folderIssue != nil, library.dailyFolder != nil {
+            SmallNote("Playing your saved brief. The daily folder hasn’t updated.")
+          }
+        #endif
         if progressIssue {
           SmallNote("Progress couldn’t be saved. If interrupted, the reel may restart.")
         }
@@ -186,7 +200,14 @@ struct MorningPlayback: View {
             .font(.footnote).foregroundStyle(Color.hint).monospacedDigit()
         } else {
           ProgressView().tint(Color.mintGreen)
-          Heading(visit.preview ? "Opening preview" : "Finding your morning reel")
+          #if CASTLE_PHONE
+            Heading(
+              library.importingBrief
+                ? "Checking your daily folder"
+                : visit.preview ? "Opening preview" : "Finding your morning reel")
+          #else
+            Heading(visit.preview ? "Opening preview" : "Finding your morning reel")
+          #endif
         }
       }.padding(.horizontal, 12)
       Spacer()

@@ -9,7 +9,11 @@ struct ReelLibrary: View {
   @State private var filter = "all"
   @State private var add = false
   #if CASTLE_PHONE
-    private let removalMessage = "Delete this saved close and reel from your iPhone?"
+    private var removalMessage: String {
+      library.dailyFolder == nil
+        ? "Delete this saved close and reel from your iPhone?"
+        : "Delete this close and reel and disconnect the daily folder? The original file stays in Files."
+    }
   #else
     private let removalMessage = "Delete this reel from this Mac and simulator?"
   #endif
