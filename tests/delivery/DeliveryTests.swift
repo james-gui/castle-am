@@ -16,6 +16,24 @@ final class Memory {
   static func reminderIssue(for options: Options) async -> String? { nil }
 }
 
+/// Suspend a specific transport operation until the test has put the app in
+/// the intended state. No assumptions about the speed of the machine.
+@MainActor final class Gate {
+  private var released = false
+  private var waiting: [CheckedContinuation<Void, Never>] = []
+  var entered: Bool { !waiting.isEmpty }
+  func hold() async {
+    if !released {
+      await withCheckedContinuation { waiting.append($0) }
+    }
+  }
+  func open() {
+    released = true
+    for task in waiting { task.resume() }
+    waiting.removeAll()
+  }
+}
+
 @MainActor enum Stub {
   static var defaults = Memory()
   static var morning: Job?
@@ -28,7 +46,7 @@ final class Memory {
   static var created = [Options]()
   static var reject = false
   static var saveError: Companion.Failure?
-  static var readDelay = 0, postDelay = 0, downloadDelay = 0
+  static var reading: Gate?, posting: Gate?, downloading: Gate?
   static var refreshing = false
   static var issue = ""
   static func reset() {
@@ -48,9 +66,9 @@ final class Memory {
     created = []
     reject = false
     saveError = nil
-    readDelay = 0
-    postDelay = 0
-    downloadDelay = 0
+    reading = nil
+    posting = nil
+    downloading = nil
     Notifications.deferred = nil
   }
   static func get<T>(_ path: String, body: Data? = nil, timeout: Double = 6) async throws -> T {
@@ -60,7 +78,7 @@ final class Memory {
       let response = Companion.State(
         personal: personal, settings: settings, episodes: films,
         job: latest, morningJob: morning, refreshing: refreshing, issue: issue)
-      try await Task.sleep(for: .milliseconds(readDelay))
+      await reading?.hold()
       if reject { throw URLError(.notConnectedToInternet) }
       return response as! T
     case "generate":
@@ -83,14 +101,15 @@ final class Memory {
     inFlight += 1
     maxWrites = max(maxWrites, inFlight)
     defer { inFlight -= 1 }
-    try await Task.sleep(for: .milliseconds(postDelay))
+    await posting?.hold()
     if reject { throw URLError(.notConnectedToInternet) }
     if let saveError { throw saveError }
     settings = value as! Options
   }
   static func download(_ item: Episode, video: Bool) async throws -> URL {
     downloads.append(item.id)
-    try await Task.sleep(for: .milliseconds(downloadDelay))
+    await downloading?.hold()
+    try Task.checkCancellation()
     return item.video
   }
   static func inbox() throws -> URL { throw URLError(.fileDoesNotExist) }
@@ -112,7 +131,15 @@ func film(_ id: String) -> Episode {
 
 @main @MainActor struct DeliveryTests {
   static let today = DeliveryRequest.localDay()
-  static func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+  static func until(
+    _ event: String, file: StaticString = #fileID, line: UInt = #line, _ matches: () -> Bool
+  ) async {
+    let limit = ContinuousClock.now + .seconds(5)
+    while !matches() {
+      precondition(ContinuousClock.now < limit, "Timed out waiting for \(event)", file: file, line: line)
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+  }
   static func main() async {
     var sample = film("camera")
     sample.director = "Astra"
@@ -127,7 +154,8 @@ func film(_ id: String) -> Episode {
     await cachedCloses()
     await priceCheck()
     await failureAndCancellation()
-    await lifecycle()
+    await lifecycle(returnEarly: false)
+    await lifecycle(returnEarly: true)
     await handoff()
     await shortcut()
     await referenceMix()
@@ -166,7 +194,7 @@ func film(_ id: String) -> Episode {
     let restored = Library()
     precondition(restored.activeMix && restored.references.mixSelection.map(\.id) == selection())
     restored.generate()
-    await wait(30)
+    await until("mixed style render") { !restored.taskProgress }
     precondition(Stub.created.first?.style == library.references.combined)
     print("standby and disabled references, preset switching and rendered mix passed")
   }
@@ -192,11 +220,15 @@ func film(_ id: String) -> Episode {
   }
   static func priceCheck() async {
     Stub.reset()
-    Stub.readDelay = 50
+    let reading = Gate()
+    Stub.reading = reading
     let library = Library()
     let earlier = Task { await library.sync() }
-    await wait(10)
-    let error = await library.refreshPrices()
+    await until("stale state request") { reading.entered }
+    let refresh = Task { await library.refreshPrices() }
+    await until("market refresh acceptance") { Stub.refreshing }
+    reading.open()
+    let error = await refresh.value
     await earlier.value
     precondition(error == nil && library.connected && library.refreshing && Stub.stateReads == 2)
     Stub.refreshing = false
@@ -231,16 +263,20 @@ func film(_ id: String) -> Episode {
   }
   static func coldStart() async {
     Stub.reset()
-    Stub.readDelay = 100
+    let reading = Gate()
+    Stub.reading = reading
     Stub.films = [film("manual"), film("morning-actual")]
     Stub.latest = job("latest", state: "ready", episode: "manual")
     Stub.morning = job("claimed", state: "ready", day: today, episode: "morning-actual")
     let library = Library()
     library.activate()
-    await wait(15)
+    await until("first state read") { reading.entered }
     Notifications.deferred = .morning(today)
-    await library.openReminder()
-    await wait(30)
+    let alert = Task { await library.openReminder() }
+    await until("notification during launch") { library.deliveryPending }
+    reading.open()
+    await alert.value
+    await until("cold playback") { library.playback != nil }
     precondition(Stub.stateReads == 1)
     precondition(library.playback?.id == "morning-actual")
     precondition(!library.deliveryPending)
@@ -249,7 +285,7 @@ func film(_ id: String) -> Episode {
     let offline = Library()
     Notifications.deferred = .morning(today)
     offline.activate()
-    await wait(150)
+    await until("offline playback") { offline.playback != nil }
     precondition(offline.playback?.id == "morning-actual")
     offline.deactivate()
     print("cold notification, coalesced activation and offline reopening passed")
@@ -257,14 +293,18 @@ func film(_ id: String) -> Episode {
   static func schedules() async {
     Stub.reset()
     let library = Library()
-    Stub.postDelay = 80
+    let posting = Gate()
+    Stub.posting = posting
     var on = Options()
     on.enabled = true
     let first = Task { await library.saveSchedule(on) }
-    await wait(10)
+    await until("first schedule write") { posting.entered }
     var off = on
     off.enabled = false
-    await library.saveSchedule(off)
+    let second = Task { await library.saveSchedule(off) }
+    await until("newer schedule awaiting first write") { !library.options.enabled }
+    posting.open()
+    await second.value
     await first.value
     precondition(Stub.maxWrites == 1 && Stub.postCount == 2)
     precondition(!Stub.settings.enabled && !library.pendingSync && library.deliveryError == nil)
@@ -288,14 +328,14 @@ func film(_ id: String) -> Episode {
     Stub.reset()
     let library = Library()
     library.generate()
-    await wait(30)
+    await until("replay render") { !library.taskProgress }
     precondition(Stub.created.first?.edition == "replay")
     var market = Market.sample
     market.provider = "Massive"
     let live = Library()
     live.personal = market
     live.generate()
-    await wait(30)
+    await until("personal render") { !live.taskProgress }
     precondition(Stub.created.last?.edition == "personal")
     print("manual render follows visible edition")
   }
@@ -304,7 +344,7 @@ func film(_ id: String) -> Episode {
     Stub.films = [film("wrong")]
     let library = Library()
     library.activate()
-    await wait(30)
+    await until("initial library read") { library.connected }
     for status in ["failed", "cancelled", "missing", "old"] {
       let day = status == "old" ? "2021-01-01" : today
       let state = ["failed", "cancelled"].contains(status) ? status : "ready"
@@ -320,7 +360,7 @@ func film(_ id: String) -> Episode {
     library.deactivate()
     print("failed, cancelled, missing, outdated and preview routes passed")
   }
-  static func lifecycle() async {
+  static func lifecycle(returnEarly: Bool) async {
     Stub.reset()
     Stub.films = [film("actual")]
     Stub.morning = job("claimed", state: "ready", day: today, episode: "actual")
@@ -330,20 +370,28 @@ func film(_ id: String) -> Episode {
     await library.openReminder()
     precondition(Stub.stateReads == 0)
     library.activate()
-    await wait(30)
+    await until("blocked sheet and prefetch") { Stub.downloads.contains("actual") }
     precondition(library.deliveryPending && library.playback == nil)
     library.deliveryBlocked = false
-    Stub.downloadDelay = 80
+    let downloading = Gate()
+    Stub.downloading = downloading
     let inProgress = Task { await library.resumeDelivery() }
-    await wait(10)
+    await until("suspended film download") { downloading.entered && library.pendingPlay == "actual" }
     library.deactivate()
+    if returnEarly {
+      library.activate()
+      await until("foreground sync during download") { Stub.stateReads >= 2 }
+    }
+    downloading.open()
     await inProgress.value
-    precondition(library.deliveryPending && library.playback == nil)
-    library.activate()
-    await wait(150)
+    if !returnEarly {
+      precondition(library.deliveryPending && library.playback == nil)
+      library.activate()
+    }
+    await until("resumed notification playback") { library.playback != nil }
     precondition(library.playback?.id == "actual" && !library.deliveryPending)
     library.deactivate()
-    print("inactive launch, existing sheet and suspension during download passed")
+    print("inactive launch and suspension passed, reactivated before download finished = \(returnEarly)")
   }
   static func handoff() async {
     Stub.reset()
@@ -352,17 +400,17 @@ func film(_ id: String) -> Episode {
     Notifications.deferred = .morning(today)
     let library = Library()
     library.activate()
-    await wait(50)
+    await until("pending manual render") { library.working?.id == "manual" }
     precondition(library.deliveryPending && library.playback == nil)
     Stub.films = [film("wrong")]
     Stub.morning = job("actual", state: "running", day: today)
     Stub.latest = Stub.morning
-    await wait(800)
+    await until("manual to scheduled handoff") { library.working?.id == "actual" }
     precondition(library.working?.id == "actual" && library.deliveryPending)
     Stub.morning = job("actual", state: "ready", day: today, episode: "correct")
     Stub.latest = Stub.morning
     Stub.films.append(film("correct"))
-    await wait(800)
+    await until("scheduled playback") { library.playback != nil }
     precondition(library.playback?.id == "correct" && !library.deliveryPending)
     library.deactivate()
     print("continuous manual to morning job polling passed")
@@ -374,9 +422,9 @@ func film(_ id: String) -> Episode {
     Stub.personal = market
     let library = Library()
     library.activate()
-    await wait(30)
+    await until("initial personal edition") { library.personal != nil }
     await library.openDaily()
-    await wait(30)
+    await until("shortcut render") { !library.taskProgress && !Stub.created.isEmpty }
     await library.openDaily()
     precondition(Stub.created.count == 1 && library.deliveryPending)
     Stub.latest = job("manual", state: "ready", episode: "requested")
