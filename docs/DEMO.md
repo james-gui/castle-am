@@ -2,6 +2,10 @@
 
 Open [Watch.html](Watch.html) in your browser from the extracted source. Keep the folder structure intact. Choose **App switch**, **Full demo** or **Reel** and select a chapter to start there. The review player lets you jump around. The actual morning player requires linear playback by default.
 
+### Prepare a reviewer copy
+
+From the source root, run `python3 -m tools.walkthrough ~/Desktop/Castle-AM-Walkthrough.zip` with a new filename. Unzip it and open **Start Here.html**. The ten files include only the viewer with product notes, two narrated walkthroughs with caption files, the historical Amazon movie, three screenshots and the data license. The viewer plays offline. Its optional filing link opens the SEC website.
+
 ## Start with the first scroll
 
 [Watch the 59-second demo](Before-the-scroll.mp4?raw=true) · [English captions](Before-the-scroll.srt) · [Run it yourself](MORNING.md)
