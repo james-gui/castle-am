@@ -10,9 +10,7 @@ struct Studio: View {
   @State private var voice = false
   @State private var sample: Episode?
   private var style: ReelStyle { library.options.style }
-  private var active: [Inspiration] {
-    Array(library.references.filter { $0.enabled && !$0.failed }.prefix(5))
-  }
+  private var active: [Inspiration] { library.references.mixSelection }
   private var profile: String { library.activeMix ? "My mix" : style.name }
   private var preview: Episode? { Episode.included.first { $0.style.look == style.look } }
   var body: some View {
@@ -139,11 +137,11 @@ struct Studio: View {
                   }
                 }
               }
-              if active.count > 0 {
+              if !active.isEmpty {
                 SmallNote(
                   library.activeMix
-                    ? "Up to five selected references shape the colors, motion and pace of your reel."
-                    : "Choose My mix under Visual style to use your references."
+                    ? "Your mix uses up to five references, with your latest pick first."
+                    : "Tap a circle to switch from this preset to your mix."
                 )
               }
             }
@@ -231,10 +229,8 @@ struct Studio: View {
       Button {
         if item.failed {
           library.inspected = item
-        } else if !library.activeMix && item.enabled {
-          library.mix()
         } else {
-          library.toggle(item.id)
+          library.toggleReference(item.id)
         }
       } label: {
         Image(systemName: item.failed ? "chevron.right" : used ? "checkmark.circle.fill" : "circle")
@@ -243,6 +239,7 @@ struct Studio: View {
           )
           .frame(width: 44, height: 44).contentShape(Rectangle())
       }.accessibilityLabel((item.failed ? "Review " : used ? "Exclude " : "Include ") + item.name)
+        .accessibilityAddTraits(used ? .isSelected : [])
     }.padding(.vertical, 9)
   }
 }

@@ -269,9 +269,13 @@ struct Inspiration: Codable, Identifiable {
 }
 
 extension Array where Element == Inspiration {
+  var mixSelection: [Inspiration] {
+    Array(filter { $0.enabled && !$0.failed }.prefix(5))
+  }
+
   // Blend the newest five enabled clips. Do not blend financial facts or voice settings.
   var combined: ReelStyle? {
-    let selected = Array(filter { $0.enabled && !$0.failed }.prefix(5))
+    let selected = mixSelection
     guard let first = selected.first else { return nil }
     let weights = selected.indices.map { 1 - Double($0) * 0.125 }
     func vote(_ field: KeyPath<ReelStyle, String>) -> String {

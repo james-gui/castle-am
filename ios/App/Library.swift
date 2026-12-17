@@ -544,14 +544,23 @@ final class Library: ObservableObject {
     references.insert(item, at: 0)
     references = Array(references.prefix(30))
     Self.save(references, "references")
-    if !item.failed || activeMix { mix() }
+    if (item.enabled && !item.failed) || activeMix { mix() }
   }
-  func toggle(_ id: String) {
-    if let index = references.firstIndex(where: { $0.id == id }) {
-      references[index].enabled.toggle()
-      Self.save(references, "references")
-      mix()
+  func toggleReference(_ id: String) {
+    guard let index = references.firstIndex(where: { $0.id == id && !$0.failed }) else { return }
+    guard references.mixSelection.contains(where: { $0.id == id }) else {
+      // A standby clip can already be enabled. Promote it so the tap always includes it.
+      var item = references[index]
+      item.enabled = true
+      saveReference(item)
+      return
     }
+    // From a preset, restore the existing mix without deselecting the tapped clip.
+    if activeMix {
+      references[index].enabled = false
+      Self.save(references, "references")
+    }
+    mix()
   }
   func erase(_ id: String) {
     references.removeAll { $0.id == id }

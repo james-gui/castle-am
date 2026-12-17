@@ -122,7 +122,45 @@ func film(_ id: String) -> Episode {
     await lifecycle()
     await handoff()
     await shortcut()
+    await referenceMix()
     print("Passed offline delivery checks")
+  }
+  static func referenceMix() async {
+    Stub.reset()
+    let library = Library()
+    func selection() -> [String] { library.references.mixSelection.map(\.id) }
+    library.pick(.ink)
+    library.saveReference(
+      Inspiration(
+        id: "off", name: "Off", source: "local", summary: "", style: .preset(.pixel), enabled: false
+      ))
+    precondition(!library.activeMix && library.options.style.look == .ink)
+    for id in ["1", "2", "3", "4", "5", "6"] {
+      library.saveReference(
+        Inspiration(
+          id: id, name: id, source: "local", summary: "",
+          style: .preset(id == "1" ? .pixel : .editorial)))
+    }
+    let original = ["6", "5", "4", "3", "2"]
+    precondition(selection() == original)
+    library.toggleReference("1")
+    precondition(selection() == ["1", "6", "5", "4", "3"] && library.options.style.pace == 1)
+    library.toggleReference("1")
+    precondition(selection() == original)
+    library.pick(.ink)
+    library.toggleReference("3")
+    precondition(library.activeMix && selection() == original)
+    library.toggleReference("off")
+    precondition(selection() == ["off", "6", "5", "4", "3"])
+    library.pick(.ink)
+    library.toggleReference("2")
+    precondition(library.activeMix && selection() == ["2", "off", "6", "5", "4"])
+    let restored = Library()
+    precondition(restored.activeMix && restored.references.mixSelection.map(\.id) == selection())
+    restored.generate()
+    await wait(30)
+    precondition(Stub.created.first?.style == library.references.combined)
+    print("standby and disabled references, preset switching and rendered mix passed")
   }
   static func priceCheck() async {
     Stub.reset()
