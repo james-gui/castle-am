@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 @main
@@ -15,6 +16,27 @@ struct CastleHome: View {
   @EnvironmentObject private var library: Library
   @Environment(\.scenePhase) private var phase
   @State private var active = false
+
+  private func openPendingDestination() {
+    guard phase == .active, let destination = CastleLaunch.shared.pending else { return }
+    // Wait for the previous presentation to finish dismissing before opening the next.
+    if destination == .studio, library.playback != nil {
+      library.playback = nil
+      return
+    }
+    if destination == .daily, library.makingReel {
+      library.makingReel = false
+      return
+    }
+    CastleLaunch.shared.pending = nil
+    switch destination {
+    case .daily: Task { await library.openDaily() }
+    case .studio:
+      library.page = .reels
+      library.makingReel = true
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       ZStack {
@@ -79,12 +101,13 @@ struct CastleHome: View {
         }
       }
       .onOpenURL { url in
-        guard url.scheme == "castleam" else { return }
-        if url.host == "daily" { Task { await library.openDaily() } }
-        if url.host == "studio" {
-          library.page = .reels
-          library.makingReel = true
-        }
+        guard url.scheme == "castleam", let host = url.host,
+          let destination = CastleLaunch.Destination(rawValue: host)
+        else { return }
+        CastleLaunch.shared.pending = destination
+      }
+      .onChange(of: phase == .active ? CastleLaunch.shared.pending : nil, initial: true) {
+        openPendingDestination()
       }
       .sheet(isPresented: $library.makingReel, onDismiss: resumeAfterDismissal) {
         Studio().castleSheet().onAppear { library.deliveryBlocked = true }
@@ -101,6 +124,7 @@ struct CastleHome: View {
   }
   private func resumeAfterDismissal() {
     library.deliveryBlocked = false
+    openPendingDestination()
     Task {
       await library.resumeDelivery()
       if library.playback == nil && !library.deliveryPending { await library.drain() }
@@ -159,5 +183,55 @@ struct RenderStatus: View {
         Button("Stop rendering", role: .destructive) { Task { await library.cancel() } }
         Button("Keep rendering", role: .cancel) {}
       }
+  }
+}
+
+// A shortcut can arrive before CastleHome subscribes on a cold launch.
+@MainActor @Observable
+private final class CastleLaunch {
+  enum Destination: String { case daily, studio }
+  static let shared = CastleLaunch()
+  var pending: Destination?
+}
+
+struct PlayDailyBriefIntent: AppIntent {
+  static let title: LocalizedStringResource = "Play daily brief"
+  static let description = IntentDescription("Open your portfolio reel in Castle AM.")
+  static let openAppWhenRun = true
+  #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+  #endif
+
+  @MainActor func perform() async throws -> some IntentResult {
+    CastleLaunch.shared.pending = .daily
+    return .result()
+  }
+}
+
+struct NewReelIntent: AppIntent {
+  static let title: LocalizedStringResource = "New reel"
+  static let description = IntentDescription(
+    "Choose a style and narrator for a new portfolio reel.")
+  static let openAppWhenRun = true
+  #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+  #endif
+
+  @MainActor func perform() async throws -> some IntentResult {
+    CastleLaunch.shared.pending = .studio
+    return .result()
+  }
+}
+
+struct CastleShortcuts: AppShortcutsProvider {
+  static var appShortcuts: [AppShortcut] {
+    AppShortcut(
+      intent: PlayDailyBriefIntent(), phrases: ["Play my daily brief in \(.applicationName)"],
+      shortTitle: "Play daily brief", systemImageName: "play.rectangle.fill")
+    AppShortcut(
+      intent: NewReelIntent(), phrases: ["Start a new reel in \(.applicationName)"],
+      shortTitle: "New reel", systemImageName: "film")
   }
 }

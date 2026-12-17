@@ -233,7 +233,10 @@ struct MorningSheet: View {
             Label("Test reminder in 6 seconds", systemImage: "bell.badge")
           }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
           SmallNote(
-            "Tap a reminder to play your daily reel. You can also open castleam://daily from an iOS Shortcut. Preview alerts leave your daily schedule unchanged."
+            "Tap the alert to play your reel. Preview alerts leave your daily schedule unchanged."
+          )
+          SmallNote(
+            "In Shortcuts, choose Castle AM → Play daily brief to start your update on demand."
           )
         }.padding(.horizontal, 20).padding(.vertical, 12)
       }
