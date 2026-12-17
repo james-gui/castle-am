@@ -1,5 +1,6 @@
 import AVFoundation
 import CryptoKit
+import FileProvider
 import Foundation
 
 // No notifications are scheduled by this executable. The phone build uses the
@@ -164,6 +165,77 @@ struct PhoneTests {
     print("Style save, replacement, privacy, reset and unrelated-file protection passed")
   }
 
+  private static func providerStatus() throws {
+    // Files on this device and third-party providers need no iCloud metadata.
+    try PhoneEdition.checkDownload(nil, error: nil)
+    try PhoneEdition.checkDownload(.current, error: nil)
+    for status in [URLUbiquitousItemDownloadingStatus.notDownloaded, .downloaded] {
+      do {
+        try PhoneEdition.checkDownload(status, error: nil)
+        throw Failure("Accepted a stale or undownloaded iCloud file")
+      } catch PhoneFolder.Issue.busy {}
+    }
+    let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+    do {
+      try PhoneEdition.checkDownload(.downloaded, error: offline)
+      throw Failure("Ignored a download failure on the cached copy")
+    } catch PhoneFolder.Issue.unavailable {}
+    let cases: [(Error, PhoneFolder.Issue)] = [
+      (CocoaError(.fileReadNoPermission), .denied),
+      (POSIXError(.EACCES), .denied),
+      (CocoaError(.fileReadNoSuchFile), .missing),
+      (CocoaError(.fileNoSuchFile), .missing),
+      (NSFileProviderError(.noSuchItem), .missing),
+      (NSFileProviderError(.notAuthenticated), .unavailable),
+      (NSFileProviderError(.serverUnreachable), .unavailable),
+      (CocoaError(.ubiquitousFileUnavailable), .unavailable),
+      (CocoaError(.ubiquitousFileUbiquityServerNotAvailable), .unavailable),
+      (offline, .unavailable),
+    ]
+    for (error, expected) in cases {
+      try check(PhoneFolder.readIssue(error as NSError) == expected, "Misclassified \(error)")
+      try check(
+        PhoneFolder.readIssue(error as NSError, resolvingFolder: true)
+          == (expected == .missing ? .denied : expected), "Misclassified folder access \(error)")
+    }
+    print("iCloud cache status, provider errors and local file fallback passed")
+  }
+
+  private static func waitingRead(_ file: URL) async throws {
+    // Hold a real writer while the reader times out. Simply abandoning a
+    // detached task would leave that reader blocked until the writer exits.
+    func signaled(_ semaphore: DispatchSemaphore) async -> Bool {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.global().async {
+          continuation.resume(returning: semaphore.wait(timeout: .now() + 2) == .success)
+        }
+      }
+    }
+    let acquired = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+    DispatchQueue.global(qos: .userInitiated).async {
+      var error: NSError?
+      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: file, error: &error) { _ in
+        acquired.signal()
+        _ = release.wait(timeout: .now() + 8)
+      }
+    }
+    defer { release.signal() }
+    guard await signaled(acquired) else { throw Failure("Failed to coordinate a test writer") }
+    let readerDone = DispatchSemaphore(value: 0)
+    do {
+      _ = try await PhoneFolder.bounded(wait: .milliseconds(300)) { coordinator in
+        defer { readerDone.signal() }
+        return try PhoneFolder.coordinatedPacket(file, using: coordinator)
+      }
+      throw Failure("A read escaped the exclusive writer")
+    } catch PhoneFolder.Issue.busy {}
+    guard await signaled(readerDone) else {
+      throw Failure("A timed-out read kept its file coordinator waiting")
+    }
+    print("Waiting file coordinator released while the writer remained active")
+  }
+
   private static func dailyFolder(_ sample: Fixture, in scratch: URL) async throws {
     let fm = FileManager.default
     let shared = scratch.appending(path: "Daily", directoryHint: .isDirectory)
@@ -219,17 +291,20 @@ struct PhoneTests {
       throw Failure("Accepted a partially synced file")
     } catch PhoneEdition.Issue.invalid {}
     try update.verify(PhoneEdition.load(in: cache), in: cache)
+    try await waitingRead(endpoint)
+    let afterTimeout = try await folder.latest()
+    try check(afterTimeout == Data([0]), "A cancelled read affected a subsequent retry")
     let release = DispatchSemaphore(value: 0)
     do {
       defer { release.signal() }
-      _ = try await PhoneFolder.bounded(wait: .milliseconds(30)) {
+      _ = try await PhoneFolder.bounded(wait: .milliseconds(30)) { _ in
         _ = release.wait(timeout: .now() + 2)
         return Data([0])
       }
       throw Failure("A stalled provider blocked the deadline")
     } catch PhoneFolder.Issue.busy {}
     let task = Task {
-      try await PhoneFolder.bounded(wait: .seconds(4)) {
+      try await PhoneFolder.bounded(wait: .seconds(4)) { _ in
         _ = release.wait(timeout: .now() + 2)
         return Data([0])
       }
@@ -250,8 +325,17 @@ struct PhoneTests {
     let home = FileManager.default.currentDirectoryPath
     let privateHome = URL(fileURLWithPath: home).resolvingSymlinksInPath().path + "/home/"
     try check(
-      URL.applicationSupportDirectory.resolvingSymlinksInPath().path.hasPrefix(privateHome),
+      URL.applicationSupportDirectory.resolvingSymlinksInPath().path.hasPrefix(privateHome)
+        && URL.documentsDirectory.resolvingSymlinksInPath().path.hasPrefix(privateHome),
       "The phone checks require the isolated home in run.sh")
+    try FileManager.default.createDirectory(at: .documentsDirectory, withIntermediateDirectories: true)
+    let transfer = URL.documentsDirectory.appending(path: PhoneFolder.filename)
+    let bytes = try sample.packet()
+    try bytes.write(to: transfer, options: .withoutOverwriting)
+    let local = try PhoneFolder.choose(.documentsDirectory)
+    let imported = try await local.latest()
+    try check(local == .onPhone && imported == bytes, "Lost the Finder transfer in Documents")
+    try FileManager.default.removeItem(at: transfer)
     let folder = scratch.appending(path: "Selected folder", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     let endpoint = folder.appending(path: PhoneFolder.filename)
@@ -397,8 +481,16 @@ struct PhoneTests {
       try fixture.verify(PhoneEdition.load(in: root), in: root)
     }
     try await install(good)
+    // A different process might still own a staging directory from an older app.
+    let other = root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try fm.createDirectory(at: other, withIntermediateDirectories: false)
+    let marker = other.appending(path: "film.mp4")
+    try Data([42]).write(to: marker)
     try await install(good, cachedSize: true)
+    try check(Data(contentsOf: marker) == Data([42]), "Removed another import's media")
+    try fm.removeItem(at: other)
     print("Offline binary import, repeat import and cached relaunch passed")
+    try providerStatus()
     try await dailyFolder(good, in: scratch)
     try await phoneMorning(good, in: scratch)
 

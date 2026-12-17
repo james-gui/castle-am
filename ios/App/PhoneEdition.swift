@@ -2,8 +2,8 @@ import AVFoundation
 import Foundation
 import ImageIO
 
-/// A portable, offline market close. Only an explicit Files import reaches
-/// this reader. No URLs in the document are requested while opening it.
+/// A portable, offline market close from a picked file or an opted-in folder.
+/// No URLs in the document are requested while opening it.
 struct PhoneEdition: Codable, Sendable {
   let market: Market
   let episode: Episode
@@ -51,12 +51,19 @@ struct PhoneEdition: Codable, Sendable {
 
   static func install(from source: URL, in root: URL = directory) async throws -> PhoneEdition {
     guard source.isFileURL, root.isFileURL else { throw Issue.invalid }
-    let packet = try await PhoneFolder.bounded(wait: .seconds(15)) {
+    let packet = try await PhoneFolder.bounded(wait: .seconds(15)) { coordinator in
       let permission = source.startAccessingSecurityScopedResource()
       defer { if permission { source.stopAccessingSecurityScopedResource() } }
-      return try PhoneFolder.coordinatedPacket(source)
+      return try PhoneFolder.coordinatedPacket(source, using: coordinator)
     }
     return try await install(packet, in: root)
+  }
+
+  // iCloud calls the stale local copy "downloaded". Only "current" confirms
+  // freshness. Local transfers and other providers may omit these keys.
+  static func checkDownload(_ status: URLUbiquitousItemDownloadingStatus?, error: NSError?) throws {
+    if error != nil { throw PhoneFolder.Issue.unavailable }
+    if let status, status != .current { throw PhoneFolder.Issue.busy }
   }
 
   static func readPacket(_ source: URL) throws -> Data {
@@ -65,15 +72,27 @@ struct PhoneEdition: Codable, Sendable {
     current.removeAllCachedResourceValues()
     let info = try current.resourceValues(forKeys: [
       .isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey,
+      .ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey,
     ])
-    guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Issue.invalid }
+    guard info.isSymbolicLink != true else { throw PhoneFolder.Issue.denied }
+    try checkDownload(
+      info.ubiquitousItemDownloadingStatus, error: info.ubiquitousItemDownloadingError)
+    guard info.isRegularFile == true else { throw Issue.invalid }
     let mb = 1_048_576
-    guard let size = info.fileSize, size <= 88 * mb else { throw Issue.tooLarge }
+    guard let size = info.fileSize, size > 0 else { throw Issue.invalid }
+    guard size <= 88 * mb else { throw Issue.tooLarge }
+    try Task.checkCancellation()
     let file = try FileHandle(forReadingFrom: source)
     defer { try? file.close() }
-    guard let raw = try file.read(upToCount: size + 1), raw.count == size else {
-      throw Issue.invalid
+    var raw = Data()
+    raw.reserveCapacity(size)
+    while raw.count <= size {
+      try Task.checkCancellation()
+      guard let chunk = try file.read(upToCount: min(mb, size + 1 - raw.count)), !chunk.isEmpty
+      else { break }
+      raw.append(chunk)
     }
+    guard raw.count == size else { throw Issue.invalid }
     return raw
   }
 
@@ -111,9 +130,13 @@ struct PhoneEdition: Codable, Sendable {
     // Never unpack a supplied path. Only the fixed media names and an already
     // validated opaque ID can be written below Application Support.
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
-    let temp = root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    // Stage on the destination volume in a unique temporary directory. A kill
+    // during validation leaves no half-built movie in permanent app storage.
+    let workspace = try fm.url(
+      for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: root, create: true)
+    defer { try? fm.removeItem(at: workspace) }
+    let temp = workspace.appending(path: "Media", directoryHint: .isDirectory)
     try fm.createDirectory(at: temp, withIntermediateDirectories: false)
-    defer { try? fm.removeItem(at: temp) }
     let video = temp.appending(path: "film.mp4")
     try packet.video.write(to: video)
     try packet.cover.write(to: temp.appending(path: "cover.jpg"))

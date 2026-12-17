@@ -1,3 +1,4 @@
+import FileProvider
 import Foundation
 
 /// An opt-in Files bookmark. Touch only the two Castle files in this folder.
@@ -7,12 +8,14 @@ struct PhoneFolder: Codable, Sendable, Equatable {
   private let bookmark: Data?
 
   enum Issue: LocalizedError {
-    case denied, missing, busy
+    case denied, missing, busy, unavailable
     var errorDescription: String? {
       switch self {
       case .denied: "Folder access changed. Choose the folder again in Settings."
       case .missing: "Waiting for Latest.castlebrief. Check that the Mac saved it in this folder."
       case .busy: "Files is still syncing. Try again once Latest.castlebrief is downloaded."
+      case .unavailable:
+        "The brief is unavailable. Check your connection and open Files to sign in if needed."
       }
     }
   }
@@ -39,16 +42,25 @@ struct PhoneFolder: Codable, Sendable, Equatable {
   /// A provider may need to download a file before granting a coordinated read.
   /// A late read is discarded. No background worker has permission to install a movie.
   func latest(wait: Duration = .seconds(3)) async throws -> Data {
-    try await Self.bounded(wait: wait) { try coordinatedRead() }
+    try await Self.bounded(wait: wait) { coordinator in
+      try withFolder { folder in
+        try Self.coordinatedPacket(
+          folder.appending(path: Self.filename, directoryHint: .notDirectory), using: coordinator)
+      }
+    }
   }
 
-  static func bounded(wait: Duration, operation: @escaping @Sendable () throws -> Data)
-    async throws -> Data
-  {
+  static func bounded(
+    wait: Duration, operation: @escaping @Sendable (NSFileCoordinator) throws -> Data
+  ) async throws -> Data {
     try Task.checkCancellation()
+    let coordinator = NSFileCoordinator(filePresenter: nil)
     let (results, send) = AsyncStream<Result<Data, Error>>.makeStream()
     let reader = Task.detached(priority: .userInitiated) {
-      let result = Result { try operation() }
+      let result = Result {
+        try Task.checkCancellation()
+        return try operation(coordinator)
+      }
       if !Task.isCancelled { send.yield(result) }
     }
     let deadline = Task {
@@ -58,6 +70,9 @@ struct PhoneFolder: Codable, Sendable, Equatable {
     defer {
       send.finish()
       reader.cancel()
+      // Swift task cancellation alone cannot interrupt a provider waiting to
+      // grant access. cancel() may be called from any thread for this one read.
+      coordinator.cancel()
       deadline.cancel()
     }
     for await result in results {
@@ -74,13 +89,14 @@ struct PhoneFolder: Codable, Sendable, Equatable {
     var access = false
     if let bookmark {
       var stale = false
-      guard
-        let resolved = try? URL(
+      do {
+        folder = try URL(
           resolvingBookmarkData: bookmark, options: [.withoutUI],
-          relativeTo: nil, bookmarkDataIsStale: &stale),
-        !stale, resolved.isFileURL
-      else { throw Issue.denied }
-      folder = resolved
+          relativeTo: nil, bookmarkDataIsStale: &stale)
+      } catch {
+        throw Self.readIssue(error, resolvingFolder: true)
+      }
+      guard !stale, folder.isFileURL else { throw Issue.denied }
       access = folder.startAccessingSecurityScopedResource()
       #if os(iOS)
         guard access else { throw Issue.denied }
@@ -91,19 +107,28 @@ struct PhoneFolder: Codable, Sendable, Equatable {
     return try body(folder)
   }
 
-  private func coordinatedRead() throws -> Data {
-    try withFolder { folder in
-      try Self.coordinatedPacket(
-        folder.appending(path: Self.filename, directoryHint: .notDirectory))
+  static func readIssue(_ error: Error, resolvingFolder: Bool = false) -> Issue {
+    switch error {
+    case CocoaError.fileReadNoPermission, POSIXError.EACCES, POSIXError.EPERM:
+      return .denied
+    case CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile, POSIXError.ENOENT,
+      NSFileProviderError.noSuchItem:
+      // A missing folder bookmark requires a new selection. A missing file
+      // can simply mean the Mac hasn't published the first brief yet.
+      return resolvingFolder ? .denied : .missing
+    case is NSFileProviderError, is URLError, CocoaError.ubiquitousFileUnavailable,
+      CocoaError.ubiquitousFileUbiquityServerNotAvailable:
+      return .unavailable
+    default:
+      return resolvingFolder ? .denied : .unavailable
     }
   }
 
-  static func coordinatedPacket(_ file: URL) throws -> Data {
-    guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
-    else { throw Issue.denied }
+  static func coordinatedPacket(_ file: URL, using coordinator: NSFileCoordinator) throws -> Data {
+    try Task.checkCancellation()
     var error: NSError?
     var result: Result<Data, Error>?
-    NSFileCoordinator(filePresenter: nil).coordinate(
+    coordinator.coordinate(
       readingItemAt: file, options: [.withoutChanges], error: &error
     ) { url in
       result = Result {
@@ -111,18 +136,15 @@ struct PhoneFolder: Codable, Sendable, Equatable {
         return try PhoneEdition.readPacket(url)
       }
     }
-    if let error {
-      if error.domain == NSCocoaErrorDomain
-        && error.code == CocoaError.fileReadNoPermission.rawValue
-      {
-        throw Issue.denied
-      }
-      throw Issue.missing
+    try Task.checkCancellation()
+    if let error { throw readIssue(error) }
+    guard let result else { throw Issue.unavailable }
+    do { return try result.get() }
+    catch where error is Issue || error is PhoneEdition.Issue || error is CancellationError {
+      throw error
+    } catch {
+      throw readIssue(error)
     }
-    guard let result else { throw Issue.missing }
-    do { return try result.get() } catch CocoaError.fileReadNoPermission {
-      throw Issue.denied
-    } catch CocoaError.fileReadNoSuchFile { throw Issue.missing }
   }
 }
 #if os(iOS)
