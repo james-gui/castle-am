@@ -62,6 +62,8 @@ struct SettingsView: View {
               library.saveOptions()
             }
           }.padding(.horizontal, 16).tile(17)
+          if let issue = library.reminderIssue { SmallNote(issue) }
+          if let error = library.deliveryError { SmallNote(error) }
           SmallNote(
             "Use your Mac’s Codex session for camera and motion choices. It receives scene types and timing. Prices, clips and API keys stay out of the prompt. Local direction takes over if Codex is unavailable."
           )
@@ -198,14 +200,14 @@ struct MorningSheet: View {
             Hairline()
             DatePicker("Local time", selection: $date, displayedComponents: .hourAndMinute)
               .datePickerStyle(.compact).padding(.vertical, 14)
-          }.padding(.horizontal, 16).tile()
+          }.padding(.horizontal, 16).tile().disabled(busy)
           SmallNote(
             "Castle starts making your reel on the Mac ten minutes early. Keep the Mac awake and the companion running. If it wakes late, the reel can finish after your reminder."
           )
           VStack(alignment: .leading, spacing: 10) {
             Overline("Next edition").foregroundStyle(Color.hint)
             Text(
-              library.options.edition == "personal"
+              library.renderOptions.edition == "personal"
                 ? "Latest available close" : "Amazon earnings replay"
             ).font(.system(size: 17, weight: .semibold))
             Text(
@@ -215,6 +217,7 @@ struct MorningSheet: View {
             ).font(.subheadline).foregroundStyle(Color.labelSoft)
           }.frame(maxWidth: .infinity, alignment: .leading).padding(16).tile()
           if !result.isEmpty { SmallNote(result) }
+          if let issue = library.reminderIssue { SmallNote(issue) }
           if let error = library.deliveryError { SmallNote(error) }
           if denied, let url = URL(string: UIApplication.openSettingsURLString) {
             Button("Open notification settings") { openURL(url) }.foregroundStyle(Color.mintGreen)
@@ -243,7 +246,7 @@ struct MorningSheet: View {
     busy = true
     denied = false
     result = ""
-    var candidate = library.options
+    var candidate = enabled ? library.renderOptions : library.options
     let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
     candidate.minute = (parts.hour ?? 7) * 60 + (parts.minute ?? 0)
     candidate.enabled = enabled
@@ -252,16 +255,14 @@ struct MorningSheet: View {
       do {
         try await Notifications.schedule(candidate, test: test)
         if test {
-          result = "Preview scheduled. Tap the alert to open your brief."
-        } else {
-          library.options = candidate
-          library.saveOptions()
-          library.announce(
-            !library.connected
-              ? "Saved locally. Reconnect to sync your Mac."
-              : enabled ? "Morning brief scheduled" : "Morning brief turned off")
+          library.announce("Preview scheduled. Tap the alert to open your brief.")
           dismiss()
+          return
         }
+        await library.saveSchedule(candidate)
+        guard library.deliveryError == nil else { return }
+        library.announce(candidate.enabled ? "Morning brief scheduled" : "Morning brief turned off")
+        dismiss()
       } catch {
         denied = (error as? Companion.Failure)?.code == "denied"
         result = error.localizedDescription

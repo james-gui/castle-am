@@ -11,6 +11,7 @@ enum Companion {
     let settings: Options
     let episodes: [Episode]
     let job: Job?
+    let morningJob: Job?
     let refreshing: Bool
     let issue: String
   }
@@ -70,7 +71,11 @@ enum Companion {
     return try JSONDecoder().decode(T.self, from: data)
   }
   static func post<T: Encodable>(_ path: String, _ obj: T) async throws {
-    let _: Reply = try await get(path, body: JSONEncoder().encode(obj))
+    let reply: Reply = try await get(path, body: JSONEncoder().encode(obj))
+    guard reply.ok else {
+      throw Failure(
+        error: "The Mac couldn’t confirm that change. Please try again.", code: "unconfirmed")
+    }
   }
   static func download(_ item: Episode, video: Bool) async throws -> URL {
     let name = video ? "film.mp4" : "cover.jpg"
@@ -108,7 +113,7 @@ enum Companion {
 #if canImport(UIKit)
   final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     static let action = Notification.Name("OpenBriefing")
-    static var deferred = false
+    static var deferred: DeliveryRequest?
     func application(
       _ application: UIApplication,
       didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -124,10 +129,38 @@ enum Companion {
     func userNotificationCenter(
       _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+      guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+      let notification = response.notification
+      let request: DeliveryRequest
+      switch notification.request.identifier {
+      case "castle.test": request = .preview
+      case "castle.daily": request = .morning(DeliveryRequest.localDay(notification.date))
+      default: return
+      }
       await MainActor.run {
-        Self.deferred = true
+        Self.deferred = request
         NotificationCenter.default.post(name: Self.action, object: nil)
       }
+    }
+
+    // Reading permission and pending requests never presents a system prompt.
+    static func reminderIssue(for options: Options) async -> String? {
+      guard options.enabled else { return nil }
+      let center = UNUserNotificationCenter.current()
+      let permission = await center.notificationSettings().authorizationStatus
+      if permission == .denied {
+        return "Reminders are blocked in iOS Settings. The Mac can still make morning reels."
+      }
+      let pending = await center.pendingNotificationRequests()
+      let daily = pending.first { $0.identifier == "castle.daily" }
+      guard permission != .notDetermined,
+        let trigger = daily?.trigger as? UNCalendarNotificationTrigger, trigger.repeats,
+        trigger.dateComponents.hour == options.minute / 60,
+        trigger.dateComponents.minute == options.minute % 60
+      else {
+        return "Save your morning schedule again to set the reminder on this iPhone."
+      }
+      return nil
     }
     static func schedule(_ options: Options, test: Bool = false) async throws {
       let center = UNUserNotificationCenter.current()

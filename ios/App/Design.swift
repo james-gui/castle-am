@@ -139,10 +139,24 @@ extension View {
       }
   }
   func castleSheet() -> some View {
-    self.presentationBackground(Color.base).presentationDragIndicator(.visible)
-      .preferredColorScheme(.dark).tint(Color.mintGreen)
+    self.modifier(BriefPresentation()).presentationBackground(Color.base).presentationDragIndicator(
+      .visible
+    )
+    .preferredColorScheme(.dark).tint(Color.mintGreen)
   }
 }
+/// Do not start a movie behind a still-presented SwiftUI sheet.
+private struct BriefPresentation: ViewModifier {
+  @EnvironmentObject private var library: Library
+  @Environment(\.dismiss) private var dismiss
+  @State private var key = UUID()
+  func body(content: Content) -> some View {
+    content.onAppear { library.openedSheet(key) }
+      .onChange(of: library.deliveryPending) { _, pending in if pending { dismiss() } }
+      .onDisappear { library.closedSheet(key) }
+  }
+}
+
 struct SheetTop: View {
   @Environment(\.dismiss) private var dismiss
   let title: String

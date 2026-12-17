@@ -70,7 +70,13 @@ struct CastleHome: View {
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: Notifications.action)) { _ in
-        Task { await library.openDaily() }
+        Task { await library.openReminder() }
+      }
+      .onChange(of: library.deliveryPending) { _, pending in
+        if pending {
+          library.makingReel = false
+          library.playback = nil
+        }
       }
       .onOpenURL { url in
         guard url.scheme == "castleam" else { return }
@@ -80,17 +86,25 @@ struct CastleHome: View {
           library.makingReel = true
         }
       }
-      .sheet(isPresented: $library.makingReel) { Studio().castleSheet() }
+      .sheet(isPresented: $library.makingReel, onDismiss: resumeAfterDismissal) {
+        Studio().castleSheet().onAppear { library.deliveryBlocked = true }
+      }
       .fullScreenCover(
         item: $library.playback,
-        onDismiss: {
-          Task { await library.drain() }
-        }
+        onDismiss: resumeAfterDismissal
       ) { item in
         ReelPlayer(item: item, start: library.seekingChapter)
+          .onAppear { library.deliveryBlocked = true }
           .environmentObject(library).preferredColorScheme(.dark).foregroundStyle(.white).tint(
             .white)
       }
+  }
+  private func resumeAfterDismissal() {
+    library.deliveryBlocked = false
+    Task {
+      await library.resumeDelivery()
+      if library.playback == nil && !library.deliveryPending { await library.drain() }
+    }
   }
 }
 struct RenderStatus: View {

@@ -248,7 +248,7 @@ struct Options: Codable, Equatable {
   var voice = "heart"
   var music = true
   var length = "full"
-  var direct = true
+  var direct = false
   var enabled = false
   var minute = 420
 }
@@ -309,7 +309,24 @@ struct Job: Codable, Identifiable {
   var episode: String?
   var error: String?
   var trigger: String
+  var alertDate: String?
   var running: Bool { status == "running" }
+}
+
+enum DeliveryRequest: Equatable {
+  case morning(String)
+  case preview
+  case shortcut
+  case generated(String)
+
+  // The companion labels the local day of the alert, even if rendering began yesterday.
+  static func localDay(_ date: Date = Date()) -> String {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.timeZone = .current
+    format.dateFormat = "yyyy-MM-dd"
+    return format.string(from: date)
+  }
 }
 
 func timeText(_ seconds: Double) -> String {

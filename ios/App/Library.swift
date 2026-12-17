@@ -15,6 +15,15 @@ enum SectionID: String, CaseIterable {
 
 @MainActor
 final class Library: ObservableObject {
+  #if CASTLE_DELIVERY_TESTS
+    private typealias Service = Stub
+    private typealias LocalStore = Memory
+    private static func sharedInbox() throws -> URL { try Stub.inbox() }
+  #else
+    private typealias Service = Companion
+    private typealias LocalStore = UserDefaults
+    private static func sharedInbox() throws -> URL { try Inbox.folder() }
+  #endif
   @Published var page: SectionID = .portfolio
   @Published var makingReel = false
   @Published var personal: Market?
@@ -38,40 +47,60 @@ final class Library: ObservableObject {
   @Published var usePrivacy = false
   @Published var lastID: String?
   @Published var deliveryError: String?
+  @Published private(set) var reminderIssue: String?
+  @Published private var delivery: DeliveryRequest?
+  var deliveryPending: Bool { delivery != nil }
+  private var sheets = Set<UUID>()
+  var deliveryBlocked = false
+  func openedSheet(_ key: UUID) { sheets.insert(key) }
+  func closedSheet(_ key: UUID) {
+    sheets.remove(key)
+    if deliveryPending { Task { await resumeDelivery() } }
+  }
   private var toast: Task<Void, Never>?
-  private var syncing: Task<Void, Never>?
+  private var debounce: Task<Void, Never>?
+  private var uploading: Task<Void, Never>?
+  private var fetching: Task<Void, Never>?
   private var timer: Task<Void, Never>?
   private var polling: Task<Void, Never>?
-  private var processing = false
+  private var retry: Task<Void, Never>?
+  private var active = false
   private var handlingQueue = false
   private var firstConnection = true
-  private var notifiedJob: String?
-  private var openingRequested = false
+  private var morningJob: Job?
+  private var retries = 0
   private var revision = 0
-  private var previousFetch = Date.distantPast
   private var currentRoute = false
 
   init() {
-    let defaults = UserDefaults.standard
+    let defaults = LocalStore.standard
     options = Self.read("options") ?? Options()
     references = Self.read("references") ?? []
     activeMix = defaults.bool(forKey: "activeMix")
     personal = Self.read("market")
     films = Self.read("films") ?? []
+    morningJob = Self.read("morningJob")
     usePrivacy = defaults.bool(forKey: "privacy")
+    if defaults.bool(forKey: "schedulePending") { deliveryError = pendingMessage }
     lastID = defaults.string(forKey: "lastID")
     if let id = lastID, let t = defaults.object(forKey: "lastProgress") as? Double, t > 0 {
       savedTimes[id] = t
     }
   }
   static func read<T: Decodable>(_ key: String) -> T? {
-    guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+    guard let data = LocalStore.standard.data(forKey: key) else { return nil }
     return try? JSONDecoder().decode(T.self, from: data)
   }
   static func save<T: Encodable>(_ value: T, _ key: String) {
-    if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    if let data = try? JSONEncoder().encode(value) { LocalStore.standard.set(data, forKey: key) }
   }
   var current: Market { options.edition == "personal" ? personal ?? Market.sample : Market.sample }
+  var renderOptions: Options {
+    var chosen = options
+    // The first screen shows the bundled replay until a personal close is available.
+    if current.replay { chosen.edition = "replay" }
+    return chosen
+  }
   var all: [Episode] { films + Episode.included }
   var currentFilms: [Episode] {
     all.filter { $0.asOf == current.asOf && $0.provider == current.provider }
@@ -84,7 +113,7 @@ final class Library: ObservableObject {
   }
   var running: Bool { working?.running == true || taskProgress }
   var savedTimes = [String: Double]()
-  var pendingSync: Bool { UserDefaults.standard.bool(forKey: "pendingSync") }
+  var pendingSync: Bool { LocalStore.standard.bool(forKey: "pendingSync") }
   func announce(_ text: String) {
     toast?.cancel()
     withAnimation { banner = text }
@@ -93,30 +122,58 @@ final class Library: ObservableObject {
       if !Task.isCancelled { withAnimation { banner = nil } }
     }
   }
-  func saveOptions() {
+  private var pendingMessage: String {
+    options.enabled
+      ? "Reminder saved here. The Mac hasn’t confirmed the morning render."
+      : "Reminder off here. Your Mac may still make reels until the change syncs."
+  }
+  func saveOptions(immediate: Bool = false) {
     revision += 1
     Self.save(options, "options")
-    UserDefaults.standard.set(activeMix, forKey: "activeMix")
-    UserDefaults.standard.set(true, forKey: "pendingSync")
-    syncing?.cancel()
-    syncing = Task {
+    LocalStore.standard.set(activeMix, forKey: "activeMix")
+    LocalStore.standard.set(true, forKey: "pendingSync")
+    debounce?.cancel()
+    guard !immediate else { return }
+    debounce = Task {
       try? await Task.sleep(for: .milliseconds(260))
       if !Task.isCancelled { await uploadOptions() }
     }
   }
-  func uploadOptions() async {
-    let version = revision
-    do {
-      try await Companion.post("settings", options)
-      if version == revision {
-        UserDefaults.standard.set(false, forKey: "pendingSync")
+  func saveSchedule(_ candidate: Options) async {
+    options = candidate
+    reminderIssue = nil
+    LocalStore.standard.set(true, forKey: "schedulePending")
+    saveOptions(immediate: true)
+    await uploadOptions()
+  }
+  private func uploadOptions() async {
+    if let uploading { return await uploading.value }
+    // Never cancel an in-flight POST. An older request could otherwise finish last on the Mac.
+    let writer = Task {
+      defer { uploading = nil }
+      while pendingSync {
+        let version = revision
+        do {
+          try await Service.post("settings", options)
+        } catch {
+          if version != revision { continue }
+          let failure = error as? Companion.Failure
+          if error is URLError || failure?.code == "offline" { connected = false }
+          if options.enabled || LocalStore.standard.bool(forKey: "schedulePending") {
+            let detail = failure.flatMap { $0.code == "offline" ? nil : $0.error }
+            deliveryError = pendingMessage + (detail.map { " " + $0 } ?? "")
+          }
+          return
+        }
+        guard version == revision else { continue }
+        LocalStore.standard.set(false, forKey: "pendingSync")
+        LocalStore.standard.set(false, forKey: "schedulePending")
         deliveryError = nil
-      }
-    } catch {
-      if version == revision && options.enabled {
-        deliveryError = "The reminder is local. Connect your Mac to schedule the render."
+        connected = true
       }
     }
+    uploading = writer
+    await writer.value
   }
   func pick(_ look: SharedLook) {
     activeMix = false
@@ -124,9 +181,16 @@ final class Library: ObservableObject {
     saveOptions()
   }
   func activate() {
+    active = true
     timer?.cancel()
     timer = Task {
-      await foreground()
+      if Notifications.deferred != nil { await openReminder() } else { await sync() }
+      guard !Task.isCancelled else { return }
+      let candidate = options
+      let issue = await Notifications.reminderIssue(for: candidate)
+      guard !Task.isCancelled else { return }
+      if options == candidate { reminderIssue = issue }
+      if !deliveryPending && playback == nil { await drain() }
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(refreshing ? 3 : 18))
         guard !Task.isCancelled else { return }
@@ -135,52 +199,65 @@ final class Library: ObservableObject {
     }
   }
   func deactivate() {
+    active = false
     timer?.cancel()
     timer = nil
-  }
-  func foreground() async {
-    await sync()
-    await drain()
-    if Notifications.deferred || openingRequested { await openDaily() }
+    polling?.cancel()
+    retry?.cancel()
+    retry = nil
   }
   func sync() async {
-    guard !processing else { return }
-    processing = true
-    defer { processing = false }
+    // An activation, notification and URL can all arrive on the same run-loop turn.
+    if let fetching {
+      await fetching.value
+    } else {
+      let reader = Task {
+        defer { fetching = nil }
+        await fetchState()
+      }
+      fetching = reader
+      await reader.value
+    }
+    await resumeDelivery()
+  }
+  private func fetchState() async {
+    let priorID = working?.id
     do {
-      let state: Companion.State = try await Companion.get("state", timeout: 4)
+      let state: Companion.State = try await Service.get("state", timeout: 4)
       connected = true
-      previousFetch = Date()
       if let market = state.personal {
         personal = market
         Self.save(market, "market")
       }
-      let before = films.map(\.id)
+      let before = films.first?.id
       films = state.episodes
       Self.save(films, "films")
-      if let item = films.first, before.first != item.id || firstConnection {
-        Task { _ = try? await Companion.download(item, video: true) }
+      if let item = films.first, before != item.id || firstConnection {
+        Task { _ = try? await Service.download(item, video: true) }
       }
       refreshing = state.refreshing
       issue = state.issue
-      if pendingSync {
-        await uploadOptions()
-      } else if firstConnection && Self.read("options") as Options? == nil && state.settings.enabled
+      morningJob = state.morningJob?.trigger == "morning" ? state.morningJob : nil
+      if let morningJob {
+        Self.save(morningJob, "morningJob")
+      } else {
+        LocalStore.standard.removeObject(forKey: "morningJob")
+      }
+      if firstConnection && !pendingSync && Self.read("options") as Options? == nil
+        && state.settings.enabled
       {
         options = state.settings
         Self.save(options, "options")
       }
       firstConnection = false
-      if let job = state.job, job.running {
-        working = job
-        watchJob()
-      } else if !running {
-        working = state.job
-      }
+      // A slower state request must not erase a job just returned by POST /generate.
+      if priorID == working?.id || state.job?.id == working?.id { receiveJob(state.job) }
+      if pendingSync { await uploadOptions() }
     } catch is CancellationError {} catch {
       if !Task.isCancelled {
         connected = false
         refreshing = false
+        if priorID == working?.id { working = nil }
       }
     }
   }
@@ -188,7 +265,7 @@ final class Library: ObservableObject {
     guard !refreshing else { return }
     do {
       refreshing = true
-      try await Companion.post("refresh", [String: String]())
+      try await Service.post("refresh", [String: String]())
       announce("Checking prices and news")
       await sync()
     } catch {
@@ -196,20 +273,31 @@ final class Library: ObservableObject {
       announce(Companion.message(error))
     }
   }
-  func generate() {
+  func generate(autoplay: Bool = false) {
     guard !running else { return }
     taskProgress = true
     generationError = nil
     ready = nil
-    let chosen = options
+    let chosen = renderOptions
     Task {
-      defer { taskProgress = false }
       do {
-        let task: Job = try await Companion.get("generate", body: JSONEncoder().encode(chosen))
-        working = task
+        let job: Job = try await Service.get("generate", body: JSONEncoder().encode(chosen))
+        if autoplay && delivery == .shortcut { delivery = .generated(job.id) }
         connected = true
-        watchJob()
+        working = job
+        taskProgress = false
+        if job.running {
+          watchJob()
+        } else {
+          if let error = job.error, !autoplay {
+            generationError = error
+            announce(error)
+          }
+          await sync()
+        }
       } catch {
+        taskProgress = false
+        if autoplay && delivery == .shortcut { clearDelivery() }
         generationError = Companion.message(error)
         announce(Companion.message(error))
         await sync()
@@ -219,56 +307,66 @@ final class Library: ObservableObject {
   func cancel() async {
     guard let task = working, task.running else { return }
     do {
-      try await Companion.post("cancel", ["id": task.id])
+      try await Service.post("cancel", ["id": task.id])
       announce("Stopping render…")
     } catch { announce(Companion.message(error)) }
   }
-  func watchJob() {
-    guard polling == nil else { return }
+  private func receiveJob(_ job: Job?) {
+    let previous = working
+    working = job
+    if let job, job.running {
+      ready = nil
+      generationError = nil
+      watchJob()
+      return
+    }
+    guard let previous, previous.running, !deliveryPending else { return }
+    guard let job, previous.id == job.id else {
+      announce("The Mac stopped rendering. Check your saved reels.")
+      return
+    }
+    switch job.status {
+    case "ready":
+      ready = films.first { $0.id == job.episode }
+    case "cancelled":
+      announce("Render cancelled")
+    default:
+      let message = job.error ?? "Rendering stopped. Try again."
+      generationError = message
+      announce(message)
+    }
+  }
+  private func watchJob() {
+    guard active, polling == nil else { return }
     polling = Task {
-      defer { polling = nil }
+      defer {
+        polling = nil
+        if active && working?.running == true { watchJob() }
+      }
       var fails = 0
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(700))
+      while active && !Task.isCancelled, let prior = working, prior.running {
         do {
-          let reply: Companion.Status = try await Companion.get("job")
+          try await Task.sleep(for: .milliseconds(700))
+          let reply: Companion.Status = try await Service.get("job")
+          guard !Task.isCancelled, prior.id == working?.id else { continue }
           fails = 0
-          guard let job = reply.job else {
-            working = nil
-            break
-          }
-          working = job
-          if !job.running {
+          if let job = reply.job, job.id == prior.id && job.running {
+            working = job
+          } else {
+            // A scheduled render can begin as soon as a manual one ends. Keep watching
+            // the new ID and use the atomic state snapshot for terminal results.
             await sync()
-            if job.status == "ready", let id = job.episode, notifiedJob != job.id {
-              notifiedJob = job.id
-              if !films.contains(where: { $0.id == id }) {
-                try? await Task.sleep(for: .milliseconds(400))
-                await sync()
-              }
-              ready = films.first { $0.id == id }
-              if openingRequested, let ready {
-                openingRequested = false
-                await play(ready)
-              }
-            } else if job.status == "failed" {
-              generationError = job.error ?? "Rendering stopped. Try again."
-              announce(generationError!)
-              openingRequested = false
-            } else if job.status == "cancelled" {
-              announce("Render cancelled")
-              openingRequested = false
-            }
-            break
           }
         } catch {
+          guard !Task.isCancelled else { return }
           fails += 1
           if fails >= 3 {
-            connected = false
-            working = nil
-            generationError = Companion.offline
-            announce(Companion.offline)
-            break
+            await sync()
+            if !connected {
+              generationError = Companion.offline
+              announce(Companion.offline)
+            }
+            fails = 0
           }
         }
       }
@@ -277,7 +375,7 @@ final class Library: ObservableObject {
   func removeEpisode(_ episode: Episode) async {
     guard episode.bundledFolder == nil else { return }
     do {
-      try await Companion.post("delete", ["id": episode.id])
+      try await Service.post("delete", ["id": episode.id])
       if ready?.id == episode.id { ready = nil }
       try? FileManager.default.removeItem(at: episode.localFolder)
       films.removeAll { $0.id == episode.id }
@@ -285,43 +383,137 @@ final class Library: ObservableObject {
       announce("Reel removed")
     } catch { announce(Companion.message(error)) }
   }
-  func openDaily() async {
-    guard !currentRoute else { return }
-    currentRoute = true
-    defer { currentRoute = false }
-    Notifications.deferred = false
-    await sync()
-    page = .reels
-    if running {
-      openingRequested = true
-      return
-    }
-    openingRequested = false
-    if let item = preferred {
-      await play(item)
-    } else if connected {
-      openingRequested = true
-      generate()
-    } else {
-      announce("No current reel yet. Open a saved reel below.")
+  func openReminder() async {
+    guard let request = Notifications.deferred else { return }
+    Notifications.deferred = nil
+    await queueDelivery(request)
+  }
+  func openDaily() async { await queueDelivery(.shortcut) }
+
+  private func queueDelivery(_ request: DeliveryRequest) async {
+    guard request != delivery else { return }
+    if request == .shortcut, case .generated = delivery { return }
+    clearDelivery()
+    delivery = request
+    if active { await sync() }
+  }
+  private func clearDelivery(_ message: String? = nil) {
+    delivery = nil
+    retry?.cancel()
+    retry = nil
+    retries = 0
+    if let message { announce(message) }
+  }
+  private func retryDelivery() {
+    guard retry == nil else { return }
+    retries += 1
+    retry = Task {
+      do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      retry = nil
+      if active && deliveryPending { await sync() }
     }
   }
-  func play(_ episode: Episode, from time: Double = 0) async {
+  func resumeDelivery() async {
+    guard active, !deliveryBlocked, sheets.isEmpty, !makingReel, !currentRoute, fetching == nil,
+      playback == nil, pendingPlay == nil, let request = delivery
+    else { return }
+    currentRoute = true
+    defer { currentRoute = false }
+    page = .reels
+    let today = DeliveryRequest.localDay()
+    let target: Job?
+    switch request {
+    case .preview:
+      // Preview alerts never start a render or alter the daily schedule.
+      if let film = preferred ?? Episode.included.first {
+        await play(film, request: request)
+      } else {
+        clearDelivery("No preview is available.")
+      }
+      return
+    case .shortcut:
+      if options.enabled && morningJob?.alertDate == today {
+        target = morningJob
+      } else {
+        if let film = preferred {
+          await play(film, request: request)
+        } else if taskProgress {
+          return
+        } else if connected && !running {
+          generate(autoplay: true)
+        } else {
+          clearDelivery("No current reel yet. Open a saved reel below.")
+        }
+        return
+      }
+    case .morning(let day):
+      guard morningJob?.alertDate == day else {
+        // A late Mac may need one scheduler tick after the current manual render.
+        if connected && options.enabled && day == today {
+          if running { return }
+          if retries < 3 {
+            retryDelivery()
+            return
+          }
+        }
+        clearDelivery(
+          connected
+            ? "No reel was made for this reminder. Check your morning schedule or make a new reel."
+            : "Reconnect to your Mac to open this morning’s reel.")
+        return
+      }
+      target = morningJob
+    case .generated(let id):
+      target = working?.id == id ? working : nil
+    }
+    guard let job = target else {
+      clearDelivery("The requested render is no longer active. Check your saved reels.")
+      return
+    }
+    if job.running {
+      if !connected { clearDelivery(Companion.offline) }
+      return
+    }
+    guard job.status == "ready", let id = job.episode,
+      let film = films.first(where: { $0.id == id })
+    else {
+      clearDelivery(
+        job.error
+          ?? (job.status == "cancelled"
+            ? "Render cancelled." : "This reel is unavailable. Open Reels to make a new one."))
+      return
+    }
+    await play(film, request: request)
+  }
+  func play(_ episode: Episode, from time: Double = 0, request: DeliveryRequest? = nil) async {
     guard pendingPlay == nil else { return }
+    if request == nil { clearDelivery() }
     pendingPlay = episode.id
-    defer { pendingPlay = nil }
+    defer {
+      pendingPlay = nil
+      if deliveryPending && delivery != request { Task { await resumeDelivery() } }
+    }
     do {
-      _ = try await Companion.download(episode, video: true)
+      _ = try await Service.download(episode, video: true)
+      guard delivery == request else { return }
+      if request != nil {
+        guard active, !deliveryBlocked, sheets.isEmpty, !makingReel else { return }
+        clearDelivery()
+      }
       seekingChapter = time
       playback = episode
       ready = nil
-    } catch { announce(Companion.message(error)) }
+    } catch {
+      if delivery == request && (active || request == nil) {
+        clearDelivery(Companion.message(error))
+      }
+    }
   }
   func watched(_ item: Episode, _ pos: Double) {
     lastID = item.id
     savedTimes[item.id] = pos
-    UserDefaults.standard.set(item.id, forKey: "lastID")
-    UserDefaults.standard.set(pos, forKey: "lastProgress")
+    LocalStore.standard.set(item.id, forKey: "lastID")
+    LocalStore.standard.set(pos, forKey: "lastProgress")
   }
   func mix() {
     if let style = references.combined {
@@ -372,7 +564,8 @@ final class Library: ObservableObject {
       name: meta.title, link: url, source: "gemini", summary: meta.summary, style: style)
   }
   func drain() async {
-    guard !handlingQueue, let dir = try? Inbox.folder(), let pending = try? Inbox.pending(in: dir),
+    guard !handlingQueue, let dir = try? Self.sharedInbox(),
+      let pending = try? Inbox.pending(in: dir),
       !pending.isEmpty
     else { return }
     handlingQueue = true

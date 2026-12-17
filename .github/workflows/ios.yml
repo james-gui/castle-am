@@ -29,6 +29,7 @@ jobs:
           swiftc ios/Shared/Inbox.swift ios/Share/Measure.swift tests/swift/main.swift -o "$RUNNER_TEMP/reference-tests"
           "$RUNNER_TEMP/reference-tests"
           cat ios/App/Comparison.swift tests/comparison/main.swift | xcrun swift -swift-version 5 -
+          tests/delivery/run.sh
           ditto -c -k --keepParent "$APP" artifacts/CastleAM-Simulator.zip
           echo "APP=$APP" >> "$GITHUB_ENV"
       - name: Boot iPhone and open the installed app
