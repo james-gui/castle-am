@@ -10,6 +10,6 @@ cp server/replay.json server/exchange-closures.json "$build/"
 cp ios/Reels/morning/{episode.json,cover.jpg,film.mp4} "$build/Reels/morning/"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
   -D CASTLE_PHONE -parse-as-library ios/Shared/Inbox.swift ios/App/Models.swift \
-  ios/App/PhoneEdition.swift ios/App/PhoneFolder.swift tests/phone/PhoneTests.swift -o "$build/check"
+  ios/App/PhoneEdition.swift ios/App/PhoneFolder.swift ios/App/PhoneStyle.swift tests/phone/PhoneTests.swift -o "$build/check"
 cd "$build"
 HOME="$build/home" CFFIXED_USER_HOME="$build/home" TMPDIR="$build/tmp" ./check

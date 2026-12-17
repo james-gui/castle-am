@@ -234,9 +234,14 @@ struct PlayDailyBriefIntent: AppIntent {
 }
 
 struct NewReelIntent: AppIntent {
-  static let title: LocalizedStringResource = "New reel"
-  static let description = IntentDescription(
-    "Choose a style and narrator for a new portfolio reel.")
+  #if CASTLE_PHONE
+    static let title: LocalizedStringResource = "Morning style"
+    static let description = IntentDescription("Choose how your Mac makes your morning reel.")
+  #else
+    static let title: LocalizedStringResource = "New reel"
+    static let description = IntentDescription(
+      "Choose a style and narrator for a new portfolio reel.")
+  #endif
   static let openAppWhenRun = true
   #if compiler(>=6.2)
     @available(iOS 26.0, *)
@@ -257,8 +262,14 @@ struct CastleShortcuts: AppShortcutsProvider {
     AppShortcut(
       intent: MorningCheckIntent(), phrases: ["Check my morning brief in \(.applicationName)"],
       shortTitle: "Check morning brief", systemImageName: "sunrise.fill")
-    AppShortcut(
-      intent: NewReelIntent(), phrases: ["Start a new reel in \(.applicationName)"],
-      shortTitle: "New reel", systemImageName: "film")
+    #if CASTLE_PHONE
+      AppShortcut(
+        intent: NewReelIntent(), phrases: ["Change my morning style in \(.applicationName)"],
+        shortTitle: "Morning style", systemImageName: "slider.horizontal.3")
+    #else
+      AppShortcut(
+        intent: NewReelIntent(), phrases: ["Start a new reel in \(.applicationName)"],
+        shortTitle: "New reel", systemImageName: "film")
+    #endif
   }
 }

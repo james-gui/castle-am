@@ -12,20 +12,36 @@ struct Studio: View {
   @Environment(\.dynamicTypeSize) private var textSize
   // Keep a short setup within thumb reach. The reel library stays visible above it.
   private var sheetSizes: Set<PresentationDetent> {
-    let count = library.references.count
-    guard count < 3, textSize <= .xLarge, library.generationError == nil,
-      !library.analysing else { return [.large] }
-    let content: CGFloat = count == 0 ? 504 : 602 + CGFloat(count - 1) * 63
-    let offlineNote: CGFloat = library.connected || library.running ? 0 : 40
-    return [.height(content + offlineNote), .large]
+    #if CASTLE_PHONE
+      return [.large]
+    #else
+      let count = library.references.count
+      guard count < 3, textSize <= .xLarge, library.generationError == nil,
+        !library.analysing
+      else { return [.large] }
+      let content: CGFloat = count == 0 ? 504 : 602 + CGFloat(count - 1) * 63
+      let offlineNote: CGFloat = library.connected || library.running ? 0 : 40
+      return [.height(content + offlineNote), .large]
+    #endif
   }
   private var style: ReelStyle { library.options.style }
   private var active: [Inspiration] { library.references.mixSelection }
   private var profile: String { library.activeMix ? "My mix" : style.name }
+  private var playsInlineSample: Bool {
+    #if CASTLE_PHONE
+      true
+    #else
+      library.connected
+    #endif
+  }
   private var preview: Episode? { Episode.included.first { $0.style.look == style.look } }
   var body: some View {
     VStack(spacing: 0) {
-      SheetTop("New reel")
+      #if CASTLE_PHONE
+        SheetTop("Morning style")
+      #else
+        SheetTop("New reel")
+      #endif
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
           let market = library.current
@@ -95,7 +111,7 @@ struct Studio: View {
             )
             .font(.footnote).foregroundStyle(Color.labelSoft)
             Spacer()
-            if library.connected, let demo = preview {
+            if playsInlineSample, let demo = preview {
               Button {
                 sample = demo
               } label: {
@@ -133,8 +149,9 @@ struct Studio: View {
                     .foregroundStyle(Color.mintGreen).frame(width: 25)
                   VStack(alignment: .leading, spacing: 4) {
                     Text("Add a reference").font(.system(size: 16, weight: .medium))
-                    Text("Use the style of a Short, Reel or video.").font(.footnote).foregroundStyle(
-                      Color.hint)
+                    Text("Use the style of a Short, Reel or video.").font(.footnote)
+                      .foregroundStyle(
+                        Color.hint)
                   }
                   Spacer()
                   Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.hint)
@@ -163,30 +180,34 @@ struct Studio: View {
           }
         }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
       }.scrollIndicators(.hidden)
-      if !library.connected && !library.running {
-        SmallNote(Companion.previewNote).padding(.horizontal, 20).padding(.top, 8)
-      }
-      Button {
-        if library.running {
-          dismiss()
-          return
+      #if CASTLE_PHONE
+        PhoneStyleControls()
+      #else
+        if !library.connected && !library.running {
+          SmallNote(Companion.previewNote).padding(.horizontal, 20).padding(.top, 8)
         }
-        if library.connected {
-          library.generate()
-          dismiss()
-        } else {
-          sample = preview
-        }
-      } label: {
-        if library.running {
-          Text("View progress")
-        } else if !library.connected {
-          Label("Play sample", systemImage: "play.fill")
-            .accessibilityLabel("Play \(style.name) sample")
-        } else {
-          Text("Create reel")
-        }
-      }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 12)
+        Button {
+          if library.running {
+            dismiss()
+            return
+          }
+          if library.connected {
+            library.generate()
+            dismiss()
+          } else {
+            sample = preview
+          }
+        } label: {
+          if library.running {
+            Text("View progress")
+          } else if !library.connected {
+            Label("Play sample", systemImage: "play.fill")
+              .accessibilityLabel("Play \(style.name) sample")
+          } else {
+            Text("Create reel")
+          }
+        }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 12)
+      #endif
     }.presentationDetents(sheetSizes)
       .presentationContentInteraction(.scrolls)
       .sensoryFeedback(.success, trigger: library.references.map(\.id))
@@ -217,6 +238,8 @@ struct Studio: View {
   }
   func referenceRow(_ item: Inspiration) -> some View {
     let used = library.activeMix && active.contains { $0.id == item.id }
+    let type = item.provider + " · " + (item.failed ? "Choose a look" : item.style.name)
+    let detail = type == item.name ? item.style.description : type
     return HStack(spacing: 8) {
       Button {
         library.inspected = item
@@ -233,7 +256,7 @@ struct Studio: View {
           VStack(alignment: .leading, spacing: 4) {
             Text(item.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
             Text(
-              item.provider + " · " + (item.failed ? "Choose a look" : item.style.name)
+              detail
                 + (library.activeMix && item.enabled && !used && !item.failed ? " · Standby" : "")
             )
             .font(.footnote).foregroundStyle(item.failed ? Color.orange : Color.hint).lineLimit(1)

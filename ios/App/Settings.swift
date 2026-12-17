@@ -404,9 +404,15 @@ struct AboutSheet: View {
             "Market news and filings add context. A headline alone can’t establish why a stock moved. Open the transcript for dates and sources. The built-in replay uses closes and public disclosures from October 2025."
           )
           Heading("Your references")
-          SmallNote(
-            "Video files and screenshots are measured locally. Castle saves style information, not a copy of the clip. Choosing YouTube analysis sends the public URL to Gemini through your Mac. Other links use the style you select."
-          )
+          #if CASTLE_PHONE
+            SmallNote(
+              "Videos and screenshots are measured on this phone. You can pair links with a preset. Save for mornings writes only the style, narrator, length and music choice to the daily folder."
+            )
+          #else
+            SmallNote(
+              "Videos and screenshots are measured locally. Castle saves the style. You can send a public YouTube link to Gemini through your Mac or assign a style to any supported link."
+            )
+          #endif
           Heading("Generation")
           SmallNote(
             "The companion renders original scenes, timed captions and Kokoro narration on the Mac. The optional Codex step chooses shots. A reel shows its director in the transcript."

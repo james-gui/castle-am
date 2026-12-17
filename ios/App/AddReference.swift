@@ -181,7 +181,7 @@ struct AddReference: View {
             Spacer()
           }.foregroundStyle(Color.mintGreen)
         }
-        if source == "YouTube" {
+        if source == "YouTube" && library.connected {
           Button {
             editing = false
             analyze(address)
@@ -232,7 +232,12 @@ struct AddReference: View {
           "Use one YouTube, Instagram Reel or TikTok video link. Profile and playlist URLs aren’t supported."
         )
       } else {
-        SmallNote("You can also share a link or a video to Castle AM from another app.")
+        #if CASTLE_PHONE
+          SmallNote(
+            "Paste a link to pair it with a look, or choose a clip below to measure its motion.")
+        #else
+          SmallNote("You can also share a link or a video to Castle AM from another app.")
+        #endif
       }
     }
   }
@@ -311,7 +316,13 @@ struct AddReference: View {
         entry.enabled = true
         library.saveReference(entry)
         // New reel already confirms the selection in its reference list.
-        if !library.makingReel { library.announce("Added to your style mix") }
+        if !library.makingReel {
+          #if CASTLE_PHONE
+            library.announce("Added to your mix. Save it in Morning style.")
+          #else
+            library.announce("Added to your style mix")
+          #endif
+        }
         dismiss()
       } label: {
         Text(existing == nil ? "Use in my mix" : "Save & use in mix")

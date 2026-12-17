@@ -51,9 +51,12 @@ struct PhoneEdition: Codable, Sendable {
 
   static func install(from source: URL, in root: URL = directory) async throws -> PhoneEdition {
     guard source.isFileURL, root.isFileURL else { throw Issue.invalid }
-    let permission = source.startAccessingSecurityScopedResource()
-    defer { if permission { source.stopAccessingSecurityScopedResource() } }
-    return try await install(try readPacket(source), in: root)
+    let packet = try await PhoneFolder.bounded(wait: .seconds(15)) {
+      let permission = source.startAccessingSecurityScopedResource()
+      defer { if permission { source.stopAccessingSecurityScopedResource() } }
+      return try PhoneFolder.coordinatedPacket(source)
+    }
+    return try await install(packet, in: root)
   }
 
   static func readPacket(_ source: URL) throws -> Data {

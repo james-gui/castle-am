@@ -1,7 +1,7 @@
 import Foundation
 
-/// An opt-in Files bookmark. Never enumerate the chosen directory or follow arbitrary links.
-struct PhoneFolder: Codable, Sendable {
+/// An opt-in Files bookmark. Touch only the two Castle files in this folder.
+struct PhoneFolder: Codable, Sendable, Equatable {
   static let filename = "Latest.castlebrief"
   let name: String
   private let bookmark: Data?
@@ -67,7 +67,9 @@ struct PhoneFolder: Codable, Sendable {
     throw CancellationError()
   }
 
-  private func coordinatedRead() throws -> Data {
+  var allowsStyle: Bool { bookmark != nil }
+
+  func withFolder<T>(_ body: (URL) throws -> T) throws -> T {
     var folder = URL.documentsDirectory
     var access = false
     if let bookmark {
@@ -86,7 +88,17 @@ struct PhoneFolder: Codable, Sendable {
     }
     defer { if access { folder.stopAccessingSecurityScopedResource() } }
     try Task.checkCancellation()
-    let file = folder.appending(path: Self.filename, directoryHint: .notDirectory)
+    return try body(folder)
+  }
+
+  private func coordinatedRead() throws -> Data {
+    try withFolder { folder in
+      try Self.coordinatedPacket(
+        folder.appending(path: Self.filename, directoryHint: .notDirectory))
+    }
+  }
+
+  static func coordinatedPacket(_ file: URL) throws -> Data {
     guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
     else { throw Issue.denied }
     var error: NSError?
@@ -175,6 +187,11 @@ struct PhoneFolder: Codable, Sendable {
               SmallNote(
                 "Castle checks for a newer close before the morning reel. If Files is slow, your saved brief still plays. An unfinished reel always resumes where you left off."
               )
+              if folder.allowsStyle {
+                SmallNote(
+                  "To change upcoming reels, go to Reels → Morning style. Only choices you save there are written to this folder."
+                )
+              }
               Button("Disconnect folder", role: .destructive) { disconnecting = true }
                 .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(Color.loss).disabled(library.importingBrief)
@@ -235,7 +252,7 @@ struct PhoneFolder: Codable, Sendable {
         Button("Cancel", role: .cancel) {}
       } message: {
         Text(
-          "Your saved brief stays on this iPhone. To stop writing new briefs, disable sharing on your Mac too."
+          "Your saved brief stays on this iPhone. Existing style choices stay in the folder. To stop writing new briefs, disable sharing on your Mac too."
         )
       }
     }

@@ -29,6 +29,7 @@ final class Library: ObservableObject {
     @Published private(set) var dailyFolder: PhoneFolder?
     @Published private(set) var folderIssue: String?
     @Published private(set) var folderCheck: Date?
+    @Published private(set) var savedStyle: PhoneStyle?
     private var checkedForDelivery = false
   #endif
   @Published var page: SectionID = .portfolio
@@ -92,6 +93,7 @@ final class Library: ObservableObject {
     activeMix = defaults.bool(forKey: "activeMix")
     #if CASTLE_PHONE
       dailyFolder = Self.read("dailyFolder")
+      if dailyFolder != nil { savedStyle = Self.read("savedPhoneStyle") }
       if let edition = PhoneEdition.load() {
         personal = edition.market
         films = [edition.episode]
@@ -480,6 +482,12 @@ final class Library: ObservableObject {
       accept(packet, select: true)
     }
 
+    func didSaveStyle(_ preset: PhoneStyle, in folder: PhoneFolder) {
+      guard dailyFolder == folder else { return }
+      savedStyle = preset
+      Self.save(preset, "savedPhoneStyle")
+    }
+
     func connectFolder(_ folder: PhoneFolder) async {
       guard !importingBrief else { return }
       dailyFolder = folder
@@ -496,6 +504,8 @@ final class Library: ObservableObject {
     func disconnectFolder() {
       guard !importingBrief else { return }
       dailyFolder = nil
+      savedStyle = nil
+      LocalStore.standard.removeObject(forKey: "savedPhoneStyle")
       folderCheck = nil
       folderIssue = nil
       LocalStore.standard.removeObject(forKey: "dailyFolder")
@@ -533,13 +543,15 @@ final class Library: ObservableObject {
       ready = nil
       if select {
         options.edition = "personal"
+      }
+      if select && savedStyle == nil && !activeMix && !makingReel {
         options.style = packet.episode.style
         options.length = packet.episode.length
         options.music = packet.episode.music
         options.voice = packet.episode.voice
         activeMix = false
-        saveOptions()
       }
+      if select { saveOptions() }
       let pinned = try? MorningGate.device.pending()?.filmID
       PhoneEdition.prune(keeping: [packet.episode.id, pinned, visitFilm?.id, playback?.id])
     }

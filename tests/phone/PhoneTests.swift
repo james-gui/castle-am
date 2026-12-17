@@ -92,6 +92,71 @@ struct PhoneTests {
     }
   }
 
+  private static func styleTransfer(_ folder: PhoneFolder, in shared: URL) async throws {
+    let fm = FileManager.default
+    let file = shared.appending(path: "MorningStyle.json")
+    var options = Options()
+    options.edition = "replay"
+    options.enabled = true
+    options.direct = true
+    options.minute = 601
+    for look in SharedLook.allCases {
+      options.style = .preset(look)
+      for pace in [0.9, 0.96, 1, 1.15] {
+        options.style.pace = pace
+        let expected = PhoneStyle(options)
+        try await expected.write(to: folder)
+        let bytes = try Data(contentsOf: file)
+        let object = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        try check(
+          Set(object.keys) == ["version", "style", "voice", "length", "music"],
+          "Only visual choices, voice, music and length may leave the device")
+        try check(
+          try JSONDecoder().decode(PhoneStyle.self, from: bytes) == expected,
+          "Style changed on save")
+      }
+    }
+    let revert = PhoneStyle(nil)
+    try await revert.write(to: folder)
+    let reset = try Data(contentsOf: file)
+    try check(
+      String(decoding: reset, as: UTF8.self) == #"{"useMac":true,"version":1}"#,
+      "Unexpected reset payload")
+    try await PhoneStyle(options).write(to: folder)
+    options.voice = "user-input"
+    do {
+      try await PhoneStyle(options).write(to: folder)
+      throw Failure("Unexpected voice passed validation")
+    } catch PhoneStyle.Issue.invalid {}
+    do {
+      try await revert.write(to: .onPhone)
+      throw Failure("A local Finder folder cannot reach the Mac")
+    } catch PhoneFolder.Issue.denied {}
+    for invalid in [
+      Data(repeating: 32, count: 4097), Data("other".utf8),
+      Data(#"{"version":1,"useMac":true,"unrecognized":true}"#.utf8),
+    ] {
+      try invalid.write(to: file, options: .atomic)
+      do {
+        try await revert.write(to: folder)
+        throw Failure("An unrelated file was overwritten")
+      } catch PhoneStyle.Issue.conflict {}
+      try check(Data(contentsOf: file) == invalid, "Foreign file changed")
+    }
+    try fm.removeItem(at: file)
+    let unrelated = shared.appending(path: "Other.json")
+    try reset.write(to: unrelated)
+    try fm.createSymbolicLink(at: file, withDestinationURL: unrelated)
+    do {
+      try await revert.write(to: folder)
+      throw Failure("A style symlink was followed")
+    } catch PhoneStyle.Issue.conflict {}
+    try check(Data(contentsOf: unrelated) == reset, "Linked data changed")
+    try fm.removeItem(at: file)
+    try fm.removeItem(at: unrelated)
+    print("Style save, replacement, privacy, reset and unrelated-file protection passed")
+  }
+
   private static func dailyFolder(_ sample: Fixture, in scratch: URL) async throws {
     let fm = FileManager.default
     let shared = scratch.appending(path: "Daily", directoryHint: .isDirectory)
@@ -101,6 +166,7 @@ struct PhoneTests {
     let initial = try PhoneFolder.choose(shared)
     let saved = try JSONEncoder().encode(initial)
     let folder = try JSONDecoder().decode(PhoneFolder.self, from: saved)
+    try await styleTransfer(folder, in: shared)
     let other = shared.appending(path: "Other.castlebrief")
     try sample.packet().write(to: other, options: .atomic)
     do {

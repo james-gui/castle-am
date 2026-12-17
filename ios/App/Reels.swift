@@ -45,8 +45,13 @@ struct ReelLibrary: View {
             library.makingReel = true
           } label: {
             HStack(spacing: 6) {
-              Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
-              Text("New reel").font(.system(size: 14, weight: .semibold))
+              #if CASTLE_PHONE
+                Image(systemName: "slider.horizontal.3").font(.system(size: 13, weight: .semibold))
+                Text("Morning style").font(.system(size: 14, weight: .semibold))
+              #else
+                Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+                Text("New reel").font(.system(size: 14, weight: .semibold))
+              #endif
             }.padding(.horizontal, 15).frame(height: 35)
               .background(Color.panel, in: Capsule()).frame(minHeight: 44).contentShape(Capsule())
           }.buttonStyle(SoftPress())
@@ -105,7 +110,10 @@ struct ReelLibrary: View {
           }
           if filter == "saved" && library.films.count == 1 {
             #if CASTLE_PHONE
-              SmallNote("Import a new brief in Market data to replace this saved close.")
+              SmallNote(
+                library.dailyFolder == nil
+                  ? "Import a new brief in Market data to replace this saved close."
+                  : "Your daily folder is checked before your next morning reel.")
             #else
               SmallNote("Reels you create will appear here.")
             #endif
