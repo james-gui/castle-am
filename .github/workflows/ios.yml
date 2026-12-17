@@ -11,6 +11,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Build iPhone app and share extension
         run: |
           set -eo pipefail
@@ -21,7 +24,10 @@ jobs:
           mkdir -p artifacts
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/CastleAM.app"
           test -f "$APP/PlugIns/CastleShare.appex/CastleShare"
-          test -f "$APP/Reels.html"
+          test -f "$APP/Reels/morning/film.mp4"
+          python3 -I -B tests/native/check.py --bundle "$APP"
+          swiftc ios/Shared/Inbox.swift ios/Share/Measure.swift tests/swift/main.swift -o "$RUNNER_TEMP/reference-tests"
+          "$RUNNER_TEMP/reference-tests"
           ditto -c -k --keepParent "$APP" artifacts/CastleAM-Simulator.zip
           echo "APP=$APP" >> "$GITHUB_ENV"
       - name: Boot iPhone and open the installed app
