@@ -224,12 +224,14 @@ struct ReelPlayer: View {
   @State private var started = false
   @State private var resumeWhenVisible = true
   @State private var first: Double
-  init(item: Episode, start: Double) {
+  let preview: Bool
+  init(item: Episode, start: Double, preview: Bool = false) {
+    self.preview = preview
     _item = State(initialValue: item)
     _first = State(initialValue: start)
   }
   var playlist: [Episode] {
-    library.all.filter { $0.replay == item.replay }
+    preview ? Episode.included : library.all.filter { $0.replay == item.replay }
   }
   var index: Int { playlist.firstIndex(where: { $0.id == item.id }) ?? 0 }
   var body: some View {
@@ -385,7 +387,10 @@ struct ReelPlayer: View {
       movie.toggle()
     }
   }
-  func remember() { library.watched(item, movie.done || movie.time < 1 ? 0 : movie.time) }
+  func remember() {
+    if preview { return }
+    library.watched(item, movie.done || movie.time < 1 ? 0 : movie.time)
+  }
   func step(_ amount: Int) {
     guard !switching, playlist.count > 1 else { return }
     let next = playlist[(index + amount + playlist.count) % playlist.count]
@@ -396,7 +401,7 @@ struct ReelPlayer: View {
       defer { switching = false }
       do {
         _ = try await Companion.download(next, video: true)
-        guard library.playback != nil else { return }
+        guard preview || library.playback != nil else { return }
         notice = ""
         item = next
         movie.load(next)
@@ -414,7 +419,7 @@ struct Transcript: View {
       SheetTop("Inside the reel")
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-          Text(item.title).font(.title2.weight(.semibold))
+          Text(item.displayTitle).font(.title2.weight(.semibold))
           SmallNote(
             item.label + " · " + dateLabel(item.asOf) + "\n" + item.style.name + " · "
               + item.director + " direction · " + item.voice.capitalized + " voice")

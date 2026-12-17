@@ -84,7 +84,8 @@ enum Companion {
     guard let http = response as? HTTPURLResponse, http.statusCode == 200,
       (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > 1024
     else {
-      throw Failure(error: "The saved reel is missing. Make a new cut in Studio.", code: "missing")
+      throw Failure(
+        error: "The saved reel is missing. Open Reels to make a new one.", code: "missing")
     }
     try FileManager.default.createDirectory(at: item.localFolder, withIntermediateDirectories: true)
     do { try FileManager.default.moveItem(at: file, to: url) } catch {

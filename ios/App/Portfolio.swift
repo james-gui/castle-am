@@ -252,50 +252,11 @@ struct BriefCard: View {
   let book: Market
   var body: some View {
     Button {
-      if let item { Task { await library.play(item) } } else { library.page = .studio }
+      if let item { Task { await library.play(item) } } else { library.makingReel = true }
     } label: {
-      ZStack(alignment: .leading) {
-        GeometryReader { p in
-          HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            Cover(item: item ?? Episode.included.first).frame(width: p.size.width * 0.49)
-              .mask(
-                LinearGradient(
-                  stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.46)],
-                  startPoint: .leading, endPoint: .trailing))
-          }
-        }
-        VStack(alignment: .leading, spacing: 9) {
-          HStack(spacing: 7) {
-            Image(systemName: "waveform").font(.system(size: 14, weight: .semibold))
-            Overline("Daily brief")
-          }.foregroundStyle(Color.mintGreen)
-          Text(item?.title ?? "What moved your portfolio?")
-            .font(.system(size: 19, weight: .semibold)).tracking(-0.35)
-            .lineSpacing(1).lineLimit(3).minimumScaleFactor(0.86).frame(
-              maxWidth: 205, alignment: .leading
-            ).multilineTextAlignment(.leading)
-          HStack(spacing: 7) {
-            if library.pendingPlay != nil {
-              ProgressView().controlSize(.small).tint(.black)
-            } else {
-              Image(systemName: item == nil ? "sparkles" : "play.fill").font(
-                .system(size: 11, weight: .bold))
-            }
-            Text(item.map { "Play  ·  " + $0.watchTime } ?? "Open Studio").font(
-              .system(size: 13, weight: .semibold))
-          }.padding(.horizontal, 14).frame(height: 34).foregroundStyle(Color.base).background(
-            Color.mintGreen, in: Capsule()
-          ).padding(.top, 3)
-        }.padding(17)
-      }.frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(hex: "182126")).clipShape(.rect(cornerRadius: 21, style: .continuous))
-        .overlay {
-          RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(
-            Color.white.opacity(0.08))
-        }
+      BriefPoster(item: item, market: book, waiting: library.pendingPlay != nil)
     }.buttonStyle(SoftPress()).accessibilityLabel(
-      item.map { "Play brief. " + $0.title + ". " + $0.watchTime } ?? "Open Studio")
+      item.map { "Play brief. " + $0.displayTitle + ". " + $0.watchTime } ?? "Create a reel")
   }
 }
 

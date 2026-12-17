@@ -7,43 +7,112 @@ struct ReelLibrary: View {
   @State private var details: Episode?
   @State private var jump: (Episode, Double)?
   @State private var filter = "all"
+  @State private var add = false
   var first: Episode? {
     if filter == "saved" { return library.films.first }
     if filter == "samples" { return Episode.included.first }
     return library.preferred ?? library.all.first
   }
+  struct Day: Identifiable {
+    let id: String
+    let movies: [Episode]
+  }
+  func days(except featured: Episode) -> [Day] {
+    let rows = library.films.filter { $0.id != featured.id }
+    let table = Dictionary(grouping: rows) { $0.provider + $0.asOf }
+    var seen = Set<String>()
+    return rows.compactMap { movie in
+      let key = movie.provider + movie.asOf
+      guard seen.insert(key).inserted else { return nil }
+      return Day(id: key, movies: table[key] ?? [])
+    }
+  }
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 19) {
+      VStack(alignment: .leading, spacing: 20) {
         HStack {
           PageTitle("Reels")
-          RoundAction("Create a reel", "plus", selected: true, size: 36) { library.page = .studio }
+          Button {
+            library.makingReel = true
+          } label: {
+            HStack(spacing: 6) {
+              Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+              Text("New reel").font(.system(size: 14, weight: .semibold))
+            }.padding(.horizontal, 15).frame(height: 35)
+              .background(Color.panel, in: Capsule()).frame(minHeight: 44).contentShape(Capsule())
+          }.buttonStyle(SoftPress())
         }
-        HStack(spacing: 7) {
+        if let item = first {
+          let saved = library.savedTimes[item.id] ?? 0
+          VStack(spacing: 12) {
+            Button {
+              Task { await library.play(item, from: saved) }
+            } label: {
+              BriefPoster(
+                item: item, market: library.current, expanded: true, saved: saved,
+                waiting: library.pendingPlay == item.id)
+            }.buttonStyle(SoftPress())
+              .accessibilityLabel(
+                (saved > 0 ? "Resume " : "Play ") + item.displayTitle + ", " + item.watchTime)
+            HStack(spacing: 10) {
+              Button {
+                add = true
+              } label: {
+                HStack(spacing: 7) {
+                  Image(systemName: "link").font(.system(size: 14, weight: .medium))
+                  Text("Add reference").font(.system(size: 14, weight: .medium))
+                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()).tile(15)
+              }.buttonStyle(SoftPress())
+              Button {
+                details = item
+              } label: {
+                HStack(spacing: 7) {
+                  Image(systemName: "text.alignleft").font(.system(size: 14, weight: .medium))
+                  Text("Transcript").font(.system(size: 14, weight: .medium))
+                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()).tile(15)
+              }.buttonStyle(SoftPress()).accessibilityLabel("Transcript and sources")
+              menu(item).frame(width: 44, height: 44).tile(15)
+            }
+          }
+        }
+        HStack(spacing: 8) {
           tab("all", "All")
           tab("saved", "My reels")
           tab("samples", "Replays")
-        }
+        }.padding(.top, 4)
         if let item = first {
-          lead(item)
           if filter != "samples" {
-            section("My reels", library.films.filter { $0.id != item.id })
+            ForEach(days(except: item)) { day in
+              if let edition = day.movies.first {
+                let same = item.asOf == edition.asOf && item.provider == edition.provider
+                section(
+                  same ? "Other versions" : dateLabel(edition.asOf), day.movies,
+                  story: same ? nil : edition.displayTitle)
+              }
+            }
           }
           if filter != "saved" {
             section("Earnings replays", Episode.included.filter { $0.id != item.id })
           }
+          if filter == "saved" && library.films.count == 1 {
+            SmallNote("Reels you create will appear here.")
+          }
         } else {
           VStack(alignment: .center, spacing: 14) {
-            Image(systemName: "film.stack").font(.system(size: 35)).foregroundStyle(Color.mintGreen)
+            Engraving().frame(width: 100, height: 100)
             Heading("Your first reel")
-            Text("Choose a look and voice in Studio to turn this close into a personal video.")
-              .font(.subheadline).foregroundStyle(Color.labelSoft).multilineTextAlignment(.center)
-            Button("Create in Studio") { library.page = .studio }.buttonStyle(ActionStyle())
-              .padding(.top, 12)
+            Text("Choose a voice and style for your portfolio update.").font(.subheadline)
+              .foregroundStyle(Color.labelSoft).multilineTextAlignment(.center)
+            Button("Create a reel") { library.makingReel = true }.buttonStyle(ActionStyle())
+              .padding(.top, 8)
+            Button("Add a reference") { add = true }.foregroundStyle(Color.mintGreen).frame(
+              minHeight: 44)
           }.padding(24).tile()
         }
+        if let error = library.generationError { SmallNote(error) }
       }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 28)
     }.scrollIndicators(.hidden).refreshable { await library.sync() }
+      .sheet(isPresented: $add) { AddReference().castleSheet() }
       .sheet(
         item: $details,
         onDismiss: {
@@ -76,88 +145,57 @@ struct ReelLibrary: View {
     } label: {
       Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(
         active ? Color.base : Color.labelSoft
-      ).padding(.horizontal, 16).frame(height: 34).background(
-        active ? Color.white : Color.panel, in: Capsule())
+      )
+      .padding(.horizontal, 16).frame(height: 33).background(
+        active ? Color.white : Color.panel, in: Capsule()
+      )
+      .frame(minHeight: 44).contentShape(Capsule())
     }.buttonStyle(SoftPress()).accessibilityAddTraits(active ? .isSelected : [])
   }
-  func lead(_ item: Episode) -> some View {
-    let saved = library.savedTimes[item.id] ?? 0
-    return VStack(alignment: .leading, spacing: 14) {
-      Button {
-        Task { await library.play(item, from: saved) }
-      } label: {
-        ZStack(alignment: .bottomLeading) {
-          Cover(item: item)
-          LinearGradient(
-            colors: [Color.clear, Color.black.opacity(0.72)], startPoint: .center, endPoint: .bottom
-          )
-          VStack {
-            HStack {
-              Text(item.style.name).font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 10).frame(height: 27).background(
-                  .black.opacity(0.65), in: Capsule())
-              Spacer()
-            }
-            Spacer()
-            HStack {
-              HStack(spacing: 7) {
-                Image(systemName: "play.fill").font(.system(size: 12))
-                Text(saved > 0 ? "Resume" : "Play").font(.system(size: 15, weight: .semibold))
-              }.padding(.horizontal, 18).frame(height: 38).foregroundStyle(Color.base).background(
-                Color.white, in: Capsule())
-              Spacer()
-              Text(item.watchTime).font(.footnote.weight(.semibold)).monospacedDigit()
-                .padding(.horizontal, 8).frame(height: 24).background(
-                  .black.opacity(0.65), in: Capsule())
-            }
-          }.padding(14)
-          if saved > 0 {
-            GeometryReader { p in
-              Color.mintGreen.frame(width: p.size.width * min(1, saved / item.duration), height: 3)
-            }.frame(height: 3)
-          }
-        }.frame(height: 218).clipShape(.rect(cornerRadius: 20, style: .continuous))
-      }.buttonStyle(SoftPress())
-      HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(item.title).font(.system(size: 21, weight: .semibold)).tracking(-0.5)
-          Text(item.label + "  ·  " + dateLabel(item.asOf)).font(.subheadline).foregroundStyle(
-            Color.hint)
-        }
-        Spacer()
-        menu(item)
-      }
-    }
-  }
-  @ViewBuilder func section(_ title: String, _ episodes: [Episode]) -> some View {
+  @ViewBuilder func section(_ title: String, _ episodes: [Episode], story: String? = nil)
+    -> some View
+  {
     if !episodes.isEmpty {
       VStack(alignment: .leading, spacing: 0) {
-        Heading(title).padding(.vertical, 9)
+        Heading(title).padding(.bottom, 5)
+        if let story {
+          Text(story).font(.subheadline).foregroundStyle(Color.labelSoft).padding(.bottom, 4)
+        }
         ForEach(episodes) { item in
           HStack(spacing: 6) {
             Button {
               Task { await library.play(item, from: library.savedTimes[item.id] ?? 0) }
             } label: {
-              HStack(spacing: 12) {
-                Cover(item: item).frame(width: 74, height: 86).clipShape(.rect(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(item.style.name).font(.system(size: 16, weight: .semibold))
-                  Text(dateLabel(item.asOf) + "  ·  " + item.watchTime).font(.system(size: 13))
-                    .foregroundStyle(Color.labelSoft)
+              HStack(spacing: 13) {
+                ReelIcon(look: item.style.look).frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(item.style.name)
+                    .font(.system(size: 16, weight: .semibold)).tracking(-0.2)
+                    .lineLimit(2).multilineTextAlignment(.leading)
                   Text(
-                    (item.length == "quick" ? "Quick" : "Full") + "  ·  " + item.voice.capitalized
-                  ).font(.system(size: 13)).foregroundStyle(Color.hint)
+                    (item.bundledFolder == nil
+                      ? (item.length == "quick" ? "Quick" : "Full") : dateLabel(item.asOf))
+                      + "  ·  " + item.watchTime
+                  )
+                  .font(.system(size: 13)).foregroundStyle(Color.labelSoft)
+                  Text(
+                    (item.bundledFolder == nil
+                      ? (item.music ? "Music" : "Voice only") : item.style.look.subtitle)
+                      + "  ·  " + item.voice.capitalized
+                  )
+                  .font(.system(size: 13)).foregroundStyle(Color.hint)
                 }
                 Spacer(minLength: 1)
               }.contentShape(Rectangle())
             }.buttonStyle(SoftPress())
             menu(item)
-          }.padding(.vertical, 12)
-          Hairline()
+          }.padding(.vertical, 14)
+          if item.id != episodes.last?.id { Hairline().padding(.leading, 69) }
         }
       }
     }
   }
+
   func menu(_ item: Episode) -> some View {
     Menu {
       Button {
@@ -187,7 +225,7 @@ struct ReelLibrary: View {
         library.options.length = item.length
         library.activeMix = false
         library.saveOptions()
-        library.page = .studio
+        library.makingReel = true
       } label: {
         Label("Use these settings", systemImage: "slider.horizontal.3")
       }
@@ -203,6 +241,7 @@ struct ReelLibrary: View {
         .system(size: 18, weight: .medium)
       )
       .frame(width: 37, height: 43).contentShape(Rectangle())
-    }.accessibilityLabel("More actions for " + item.style.name)
+    }.accessibilityLabel(
+      "More actions for " + item.style.name + ", " + dateLabel(item.asOf) + ", " + item.watchTime)
   }
 }

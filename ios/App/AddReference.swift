@@ -195,8 +195,8 @@ struct AddReference: View {
           )
         } else {
           SmallNote(
-            "Choose a look for this link or attach a clip you can use. Castle can’t analyze a "
-              + source + " link automatically.")
+            "Castle can save " + source
+              + " links. Choose a style yourself or attach a video to measure the motion.")
         }
         Menu {
           ForEach(SharedLook.allCases, id: \.rawValue) { look in
@@ -268,7 +268,7 @@ struct AddReference: View {
             .frame(width: 85, height: 106).clipShape(.rect(cornerRadius: 15))
             .accessibilityLabel("Original reference")
         } else {
-          Cover(item: Episode.included.first { $0.style.look == item.style.look }).frame(
+          ReelIcon(look: item.style.look).frame(
             width: 85, height: 90
           ).clipShape(.rect(cornerRadius: 15))
         }
@@ -399,7 +399,9 @@ private struct AdjustLook: View {
       SheetTop("Adjust the look")
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Cover(item: Episode.included.first { $0.style.look == style.look }).frame(height: 152)
+          Engraving(look: style.look, accent: Color(hex: style.palette.first ?? "#62EEB3")).frame(
+            height: 105
+          ).frame(maxWidth: .infinity)
             .clipShape(.rect(cornerRadius: 17))
           Menu {
             ForEach(SharedLook.allCases, id: \.rawValue) { look in
@@ -412,7 +414,7 @@ private struct AdjustLook: View {
             }
           } label: {
             HStack {
-              Text("Animation")
+              Text("Visual style")
               Spacer()
               Text(style.name).foregroundStyle(Color.mintGreen)
               Image(systemName: "chevron.up.chevron.down").font(.caption)

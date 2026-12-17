@@ -3,13 +3,11 @@ import SwiftUI
 enum SectionID: String, CaseIterable {
   case portfolio = "Portfolio"
   case reels = "Reels"
-  case studio = "Studio"
   case settings = "Settings"
   var icon: String {
     switch self {
     case .portfolio: "chart.xyaxis.line"
     case .reels: "play.rectangle"
-    case .studio: "square.3.layers.3d"
     case .settings: "slider.horizontal.3"
     }
   }
@@ -18,6 +16,7 @@ enum SectionID: String, CaseIterable {
 @MainActor
 final class Library: ObservableObject {
   @Published var page: SectionID = .portfolio
+  @Published var makingReel = false
   @Published var personal: Market?
   @Published var films = [Episode]()
   @Published var playback: Episode?
@@ -378,7 +377,8 @@ final class Library: ObservableObject {
     else { return }
     handlingQueue = true
     defer { handlingQueue = false }
-    page = .studio
+    page = .reels
+    if playback == nil { makingReel = true }
     for ref in pending {
       let style = ReelStyle.preset(SharedLook(rawValue: ref.look) ?? .dimensional)
       var item: Inspiration

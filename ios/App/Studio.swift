@@ -1,218 +1,246 @@
 import AVFoundation
 import SwiftUI
 
+/// Creation is a contextual sheet. The portfolio and the feed stay visible behind it.
 struct Studio: View {
   @EnvironmentObject private var library: Library
+  @Environment(\.dismiss) private var dismiss
   @State private var add = false
   @State private var edition = false
-  @State private var voiceOptions = false
+  @State private var voice = false
+  @State private var sample: Episode?
   private var style: ReelStyle { library.options.style }
-  private var preview: Episode? { Episode.included.first { $0.style.look == style.look } }
-  private var active: Int { library.references.filter { $0.enabled && !$0.failed }.count }
+  private var active: [Inspiration] {
+    Array(library.references.filter { $0.enabled && !$0.failed }.prefix(5))
+  }
+  private var profile: String { library.activeMix ? "My mix" : style.name }
   var body: some View {
     VStack(spacing: 0) {
+      SheetTop("New reel")
       ScrollView {
-        VStack(alignment: .leading, spacing: 19) {
-          HStack {
-            PageTitle("Studio")
-            Button {
-              edition = true
-            } label: {
-              HStack(spacing: 6) {
-                Text(library.current.replay ? "Replay" : "Latest close")
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-              }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 12).frame(height: 34)
-                .background(Color.panel, in: Capsule())
-            }.buttonStyle(SoftPress())
-          }
+        VStack(alignment: .leading, spacing: 24) {
+          let market = library.current
           Button {
-            add = true
+            edition = true
           } label: {
-            HStack(spacing: 12) {
-              Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(
-                width: 42, height: 42
-              ).background(Color.mintGreen.opacity(0.12), in: Circle()).foregroundStyle(
-                Color.mintGreen)
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Add a reference").font(.system(size: 17, weight: .semibold))
-                Text("Shorts, Reels, TikTok, videos or stills").font(.system(size: 13))
-                  .foregroundStyle(Color.labelSoft).lineLimit(2)
+            HStack(spacing: 14) {
+              VStack(alignment: .leading, spacing: 5) {
+                Text((market.replay ? "Earnings replay" : "Latest close")).font(
+                  .system(size: 18, weight: .semibold)
+                ).tracking(-0.3)
+                Text(dateLabel(market.asOf) + "  ·  \(market.holdings.count) holdings")
+                  .font(.subheadline).foregroundStyle(Color.labelSoft)
               }
-              Spacer(minLength: 2)
-              Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.hint)
-            }.padding(15).tile(18).contentShape(Rectangle())
-          }.buttonStyle(SoftPress())
-          if !library.references.isEmpty || library.analysing { inbox }
-          VStack(alignment: .leading, spacing: 13) {
-            HStack {
-              Heading("Animation")
               Spacer()
-              if let preview {
-                Button {
-                  Task { await library.play(preview) }
-                } label: {
-                  HStack(spacing: 6) {
-                    Image(systemName: "play.fill").font(.system(size: 10))
-                    Text("Play sample").font(.system(size: 14, weight: .medium))
-                  }.foregroundStyle(Color.mintGreen).frame(height: 32)
+              HStack(spacing: -8) {
+                ForEach(market.impact.prefix(3)) { stock in
+                  Emblem(symbol: stock.symbol, side: 30).overlay(
+                    Circle().strokeBorder(Color.base, lineWidth: 2))
                 }
               }
-            }
-            LazyVGrid(
-              columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12
-            ) {
+              Image(systemName: "chevron.up.chevron.down").font(
+                .system(size: 12, weight: .semibold)
+              ).foregroundStyle(Color.hint)
+            }.frame(minHeight: 52).contentShape(Rectangle())
+          }.buttonStyle(SoftPress())
+          VStack(alignment: .leading, spacing: 0) {
+            Button {
+              voice = true
+            } label: {
+              preference(
+                "waveform", "Voice & length",
+                library.options.voice.capitalized + " · "
+                  + (library.options.length == "quick" ? "Quick" : "Full"))
+            }.buttonStyle(SoftPress())
+            Hairline().padding(.leading, 37)
+            Menu {
+              if !active.isEmpty {
+                Button {
+                  library.mix()
+                } label: {
+                  Label("My mix", systemImage: library.activeMix ? "checkmark" : "square.stack")
+                }
+                Divider()
+              }
               ForEach(SharedLook.allCases, id: \.rawValue) { look in
-                let item = Episode.included.first { $0.style.look == look }
-                let selected = style.look == look && !library.activeMix
                 Button {
                   library.pick(look)
                 } label: {
-                  VStack(alignment: .leading, spacing: 0) {
-                    Cover(item: item).frame(height: 91)
-                    HStack(spacing: 4) {
-                      Text(look.title).font(.system(size: 15, weight: .semibold))
-                        .minimumScaleFactor(0.83).lineLimit(1)
-                      Spacer(minLength: 0)
-                      Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(
-                        .system(size: 17)
-                      ).foregroundStyle(selected ? Color.mintGreen : Color.hint)
-                    }.padding(.horizontal, 11).frame(height: 41)
-                  }.background(Color.panel).clipShape(.rect(cornerRadius: 17, style: .continuous))
-                    .overlay {
-                      RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(
-                        selected ? Color.mintGreen : Color.line, lineWidth: selected ? 1.7 : 0.8)
-                    }
-                }.buttonStyle(SoftPress()).accessibilityAddTraits(selected ? .isSelected : [])
+                  Label(
+                    look.title,
+                    systemImage: (!library.activeMix && look == style.look)
+                      ? "checkmark" : look.symbol)
+                  Text(look.subtitle)
+                }
+              }
+            } label: {
+              preference("circle.lefthalf.filled", "Visual style", profile, menu: true)
+            }.tint(.white)
+          }.padding(.horizontal, 15).tile(18)
+          HStack(spacing: 7) {
+            Circle().fill(Color(hex: style.palette.first ?? "#62EEB3")).frame(width: 8, height: 8)
+            Text(
+              library.activeMix
+                ? "Based on \(active.count) " + (active.count == 1 ? "reference" : "references")
+                : style.look.subtitle
+            )
+            .font(.footnote).foregroundStyle(Color.labelSoft)
+            Spacer()
+            if let demo = Episode.included.first(where: { $0.style.look == style.look }) {
+              Button {
+                sample = demo
+              } label: {
+                Label("Play sample", systemImage: "play.fill").font(.footnote.weight(.semibold))
+                  .foregroundStyle(Color.mintGreen).frame(minHeight: 40).contentShape(Rectangle())
+              }.buttonStyle(SoftPress()).accessibilityLabel("Play \(style.name) sample")
+            }
+          }.padding(.horizontal, 3).padding(.top, -19)
+          VStack(alignment: .leading, spacing: 9) {
+            HStack {
+              Heading("References")
+              Spacer()
+              Button {
+                add = true
+              } label: {
+                Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold))
+                  .foregroundStyle(Color.mintGreen)
+                  .frame(minHeight: 40)
+              }.accessibilityLabel("Add a reference")
+            }
+            if library.analysing {
+              HStack {
+                ProgressView()
+                Text("Analyzing YouTube style…").font(.footnote)
               }
             }
-          }
-          Button {
-            voiceOptions = true
-          } label: {
-            HStack {
-              Image(systemName: "waveform").foregroundStyle(Color.mintGreen).frame(width: 24)
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Voice & length").font(.system(size: 16, weight: .semibold))
-                Text(
-                  library.options.voice.capitalized + "  ·  "
-                    + (library.options.length == "quick" ? "Quick" : "Full") + "  ·  "
-                    + (library.options.music ? "Music on" : "Voice only")
-                ).font(.system(size: 13)).foregroundStyle(Color.labelSoft)
+            if library.references.isEmpty {
+              Button {
+                add = true
+              } label: {
+                HStack(spacing: 13) {
+                  Image(systemName: "square.and.arrow.down").font(.system(size: 20))
+                    .foregroundStyle(Color.mintGreen).frame(width: 25)
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text("Bring your own style").font(.system(size: 16, weight: .medium))
+                    Text("Add a Short, Reel, TikTok or video.").font(.footnote).foregroundStyle(
+                      Color.hint)
+                  }
+                  Spacer()
+                  Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.hint)
+                }.padding(15).tile(17)
+              }.buttonStyle(SoftPress())
+            } else {
+              VStack(spacing: 0) {
+                ForEach(library.references) { reference in
+                  referenceRow(reference)
+                  if reference.id != library.references.last?.id {
+                    Hairline().padding(.leading, 47)
+                  }
+                }
               }
-              Spacer()
-              Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.hint)
-            }.padding(15).tile(16)
-          }.buttonStyle(SoftPress())
+              if active.count > 0 {
+                SmallNote(
+                  library.activeMix
+                    ? "Up to five selected references shape the colors, motion and pace of your reel."
+                    : "Choose My mix under Visual style to use your references."
+                )
+              }
+            }
+          }.padding(.top, -12)
           if let error = library.generationError {
             SmallNote(error)
           } else if !library.connected {
             SmallNote(Companion.offline)
           }
-        }.padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 17)
+        }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
       }.scrollIndicators(.hidden)
-      if !library.running {
-        Button {
+      Button {
+        if library.running {
+          dismiss()
+          return
+        }
+        if library.connected {
           library.generate()
-        } label: {
-          HStack(spacing: 8) {
-            Image(systemName: "play.rectangle.fill")
-            Text("Create reel")
-            Text("·")
-            Text(dateLabel(library.current.asOf, year: false))
-          }
-        }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 10)
-      }
+          dismiss()
+        } else {
+          Task { await library.sync() }
+        }
+      } label: {
+        if library.running {
+          Text("View progress")
+        } else if !library.connected {
+          Text("Check connection")
+        } else {
+          Text("Create reel")
+        }
+      }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 12)
     }.task { await library.drain() }
       .sheet(isPresented: $add) { AddReference().castleSheet() }
-      .sheet(item: $library.inspected) { ref in AddReference(existing: ref).castleSheet() }
+      .sheet(item: $library.inspected) { AddReference(existing: $0).castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
-      .sheet(isPresented: $voiceOptions) { VoiceSheet().castleSheet() }
+      .sheet(isPresented: $voice) { VoiceSheet().castleSheet() }
+      .fullScreenCover(item: $sample, onDismiss: { Task { await library.drain() } }) { item in
+        ReelPlayer(item: item, start: 0, preview: true)
+          .environmentObject(library).preferredColorScheme(.dark).foregroundStyle(.white).tint(
+            .white)
+      }
   }
-  var inbox: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Heading("References")
-        Spacer()
-        if active > 0 {
-          Button {
-            library.mix()
-          } label: {
-            HStack(spacing: 5) {
-              if library.activeMix { Image(systemName: "checkmark").font(.caption.bold()) }
-              Text(library.activeMix ? "Mix on" : "Use mix").font(.subheadline.weight(.medium))
-            }.foregroundStyle(Color.mintGreen).frame(height: 32)
+  func preference(_ icon: String, _ name: String, _ detail: String, menu: Bool = false) -> some View
+  {
+    HStack(spacing: 10) {
+      Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Color.labelSoft).frame(
+        width: 23)
+      Text(name).font(.system(size: 16, weight: .medium)).foregroundStyle(.white)
+      Spacer(minLength: 0)
+      Text(detail).font(.system(size: 14)).foregroundStyle(Color.labelSoft).lineLimit(1)
+        .minimumScaleFactor(0.85)
+      Image(systemName: menu ? "chevron.up.chevron.down" : "chevron.right").font(
+        .system(size: 12, weight: .semibold)
+      ).foregroundStyle(Color.hint)
+    }.frame(minHeight: 60).contentShape(Rectangle())
+  }
+  func referenceRow(_ item: Inspiration) -> some View {
+    let used = library.activeMix && active.contains { $0.id == item.id }
+    return HStack(spacing: 8) {
+      Button {
+        library.inspected = item
+      } label: {
+        HStack(spacing: 11) {
+          Image(
+            systemName: item.failed
+              ? "bookmark" : item.link != nil ? "link" : item.provider == "Still" ? "photo" : "film"
+          )
+          .font(.system(size: 16, weight: .medium)).foregroundStyle(
+            item.failed ? Color.orange : Color.labelSoft
+          )
+          .frame(width: 36, height: 36).background(Color.panel, in: Circle())
+          VStack(alignment: .leading, spacing: 4) {
+            Text(item.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
+            Text(
+              item.provider + " · " + (item.failed ? "Choose a look" : item.style.name)
+                + (library.activeMix && item.enabled && !used && !item.failed ? " · Standby" : "")
+            )
+            .font(.footnote).foregroundStyle(item.failed ? Color.orange : Color.hint).lineLimit(1)
           }
+          Spacer(minLength: 1)
+        }.contentShape(Rectangle())
+      }.buttonStyle(SoftPress())
+      Button {
+        if item.failed {
+          library.inspected = item
+        } else if !library.activeMix && item.enabled {
+          library.mix()
+        } else {
+          library.toggle(item.id)
         }
-      }
-      if library.analysing {
-        HStack {
-          ProgressView()
-          Text("Analyzing YouTube style…").font(.footnote)
-        }
-      }
-      VStack(spacing: 0) {
-        ForEach(library.references) { item in
-          HStack(spacing: 10) {
-            Button {
-              library.inspected = item
-            } label: {
-              HStack(spacing: 11) {
-                if item.failed {
-                  Image(systemName: "bookmark").frame(width: 39, height: 42).background(
-                    Color.raised, in: .rect(cornerRadius: 10))
-                } else {
-                  Cover(item: Episode.included.first { $0.style.look == item.style.look }).frame(
-                    width: 39, height: 42
-                  ).clipShape(.rect(cornerRadius: 10))
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(item.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                  Text(item.provider + " · " + (item.failed ? "Choose a look" : item.style.name))
-                    .font(.footnote).foregroundStyle(item.failed ? Color.orange : Color.hint)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 1)
-              }.contentShape(Rectangle())
-            }.buttonStyle(SoftPress())
-            if !item.failed {
-              Button {
-                library.toggle(item.id)
-              } label: {
-                Image(systemName: item.enabled ? "checkmark.circle.fill" : "circle").font(
-                  .system(size: 22)
-                ).foregroundStyle(item.enabled ? Color.mintGreen : Color.hint).frame(
-                  width: 39, height: 43)
-              }.accessibilityLabel((item.enabled ? "Exclude " : "Include ") + item.name)
-            } else {
-              Button {
-                library.inspected = item
-              } label: {
-                Image(systemName: "chevron.right").frame(width: 39, height: 43).foregroundStyle(
-                  Color.hint)
-              }
-            }
-          }.padding(.vertical, 10)
-          if item.id != library.references.last?.id { Hairline() }
-        }
-      }.padding(.leading, 13).padding(.trailing, 7).tile(17)
-      if library.activeMix {
-        HStack {
-          ForEach(Array(style.palette.enumerated()), id: \.offset) { _, rgb in
-            Circle().fill(Color(hex: rgb)).frame(width: 13, height: 13).overlay(
-              Circle().stroke(Color.line))
-          }
-          Text(
-            style.name + " · " + style.motion.capitalized + " · "
-              + String(format: "%.2f×", style.pace)
-          ).font(.footnote.weight(.medium))
-        }
-        SmallNote(
-          "The most recent five selected references shape motion, palette and pacing. Choose a preset below to leave the mix."
-        )
-      }
-    }
+      } label: {
+        Image(systemName: item.failed ? "chevron.right" : used ? "checkmark.circle.fill" : "circle")
+          .font(.system(size: item.failed ? 14 : 22)).foregroundStyle(
+            used ? Color.mintGreen : Color.hint
+          )
+          .frame(width: 44, height: 44).contentShape(Rectangle())
+      }.accessibilityLabel((item.failed ? "Review " : used ? "Exclude " : "Include ") + item.name)
+    }.padding(.vertical, 9)
   }
 }
 

@@ -22,7 +22,6 @@ struct CastleHome: View {
         switch library.page {
         case .portfolio: Portfolio()
         case .reels: ReelLibrary()
-        case .studio: Studio()
         case .settings: SettingsView()
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,8 +75,12 @@ struct CastleHome: View {
       .onOpenURL { url in
         guard url.scheme == "castleam" else { return }
         if url.host == "daily" { Task { await library.openDaily() } }
-        if url.host == "studio" { library.page = .studio }
+        if url.host == "studio" {
+          library.page = .reels
+          library.makingReel = true
+        }
       }
+      .sheet(isPresented: $library.makingReel) { Studio().castleSheet() }
       .fullScreenCover(
         item: $library.playback,
         onDismiss: {
@@ -101,7 +104,7 @@ struct RenderStatus: View {
             Task { await library.play(item) }
           } label: {
             HStack(spacing: 11) {
-              Cover(item: item).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 11))
+              ReelIcon(look: item.style.look).frame(width: 40, height: 40)
               VStack(alignment: .leading, spacing: 2) {
                 Text("Your reel is ready").font(.system(size: 15, weight: .semibold))
                 Text(item.style.name + "   ·   " + item.watchTime).font(.caption).foregroundStyle(
