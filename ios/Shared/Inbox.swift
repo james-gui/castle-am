@@ -1,11 +1,37 @@
 import Foundation
 
-/// Aggregate color and change measurements. Never persist thumbnails, audio, or the source movie.
+/// Aggregate measurements only. Optional fields keep older inbox records readable.
 struct ClipStats: Codable {
     var change: Double
     var warm: Double
     var cool: Double
     var chroma: Double
+    var edges: Double?
+    var dominant: String?
+    var still: Bool?
+
+    /// Match the local treatment in server/inspire.py so a share preview and
+    /// the rendered result agree. Old clips have no outline measurement.
+    var suggestedLook: SharedLook {
+        let lines = edges ?? 0.12
+        if lines > 0.29 && chroma > 69 { return .pixel }
+        if lines > 0.21 || (still != true && change > 0.115 && chroma > 88) { return .ink }
+        if warm > cool * 1.25 || (chroma > 45 && lines < 0.1) { return .dimensional }
+        return .editorial
+    }
+}
+
+enum SharedLook: String, CaseIterable {
+    case dimensional, ink, pixel, editorial
+
+    var title: String {
+        switch self {
+        case .dimensional: "After hours"
+        case .ink: "Ink noir"
+        case .pixel: "Arcade"
+        case .editorial: "Ticker tape"
+        }
+    }
 }
 
 struct Reference: Codable {
@@ -23,16 +49,83 @@ struct Reference: Codable {
         self.stats = stats
     }
 
+    /// Extract one URL from share text. Rebuild it from allowlisted hosts and IDs so
+    /// captions, tracking parameters and fragments never enter the queue.
+    static func parse(_ text: String) -> String? {
+        guard text.utf8.count <= 4096 else { return nil }
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = input.matches(of: #/(?:^|[\s<(\["'“‘])(?i:https?:\/\/)([^\s<>]+)/#)
+        guard matches.count <= 1 else { return nil }
+        var candidate = matches.first?.1 ?? input[...]
+        while let last = candidate.last, ".,;:!?)]}”’\"'".contains(last) {
+            candidate.removeLast()
+        }
+        guard let slash = candidate.firstIndex(of: "/"),
+              candidate[..<slash].wholeMatch(of: #/[A-Za-z0-9.]+/#) != nil,
+              !candidate.contains(where: { $0.isWhitespace || $0 == "\\" }),
+              candidate.rangeOfCharacter(from: .controlCharacters) == nil,
+              let parts = URLComponents(string: "https://" + candidate) else { return nil }
+        let host = candidate[..<slash].lowercased()
+        let path = parts.percentEncodedPath
+        switch host {
+        case "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+             "youtu.be", "www.youtu.be":
+            let id: String
+            if host == "youtu.be" || host == "www.youtu.be" {
+                guard let match = path.wholeMatch(of: #/\/([A-Za-z0-9_-]{11})\/?/#) else { return nil }
+                id = String(match.1)
+            } else if path == "/watch" || path == "/watch/" {
+                let fields = parts.queryItems ?? []
+                let ids = fields.filter { $0.name == "v" }
+                guard fields.count <= 100, ids.count == 1, let value = ids.first?.value,
+                      value.wholeMatch(of: #/[A-Za-z0-9_-]{11}/#) != nil else { return nil }
+                id = value
+            } else {
+                guard let match = path.wholeMatch(of: #/\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})\/?/#)
+                else { return nil }
+                id = String(match.1)
+            }
+            return "https://www.youtube.com/watch?v=" + id
+        case "instagram.com", "www.instagram.com", "m.instagram.com":
+            guard let match = path.wholeMatch(of: #/(?i:\/(reels?|share\/reel|share|p))\/([A-Za-z0-9_-]{3,80})\/?/#)
+            else { return nil }
+            let type = match.1.lowercased()
+            return "https://www.instagram.com/\(type == "reels" ? "reel" : type)/\(match.2)/"
+        case "tiktok.com", "www.tiktok.com", "m.tiktok.com":
+            if let match = path.wholeMatch(of: #/\/@([A-Za-z0-9_.]{1,32})\/video\/([0-9]{6,24})\/?/#) {
+                return "https://www.tiktok.com/@\(match.1)/video/\(match.2)"
+            }
+            guard let match = path.wholeMatch(of: #/\/t\/([A-Za-z0-9_-]{5,40})\/?/#) else { return nil }
+            return "https://www.tiktok.com/t/\(match.1)/"
+        case "vm.tiktok.com", "vt.tiktok.com":
+            guard let match = path.wholeMatch(of: #/\/([A-Za-z0-9_-]{5,40})\/?/#) else { return nil }
+            return "https://\(host)/\(match.1)/"
+        default:
+            return nil
+        }
+    }
+
+    static func platform(_ link: String) -> String {
+        guard let canonical = parse(link) else { return "Link" }
+        if canonical.hasPrefix("https://www.youtube.com/") { return "YouTube" }
+        if canonical.hasPrefix("https://www.instagram.com/") { return "Instagram" }
+        return "TikTok"
+    }
+
     static func instagram(_ text: String) -> String? {
-        let pattern = #"(?:^|\s)https://(?:(?:www|m)\.)?instagram\.com/(reels?|share/reel|share|p)/([\w-]{3,80})(?=[/?#\s.,!)]|$)"#
-        guard let matcher = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = matcher.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let path = Range(match.range(at: 1), in: text),
-              let code = Range(match.range(at: 2), in: text) else { return nil }
-        let type = text[path].lowercased()
-        return "https://www.instagram.com/" + (type == "reels" ? "reel" : type) + "/" + text[code] + "/"
+        guard let link = parse(text), link.hasPrefix("https://www.instagram.com/") else { return nil }
+        return link
+    }
+
+    /// Only an explicit analysis choice on a YouTube reference can opt into Gemini.
+    static func bookmark(_ text: String, look: String) -> Reference? {
+        guard let link = parse(text),
+              SharedLook(rawValue: look) != nil || (look == "auto" && platform(link) == "YouTube")
+        else { return nil }
+        return Reference(link: link, look: look)
     }
 }
+
 enum Inbox {
     enum Failure: LocalizedError {
         case missingGroup
