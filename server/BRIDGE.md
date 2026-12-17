@@ -6,7 +6,7 @@ The native app in iOS Simulator requests films from a process on the same Mac. R
 .venv/bin/python -m server.bridge
 ```
 
-Keep the process running while using Studio or expecting a morning render. Control-C stops it and asks the current render to cancel. The companion binds only to `127.0.0.1:58271`. A physical phone cannot reach this address on the Mac.
+Keep the process running while creating a reel or expecting a morning render. Control-C stops it and asks the current render to cancel. The companion binds only to `127.0.0.1:58271`. A physical phone cannot reach this address on the Mac.
 
 ## Pairing and privacy
 
@@ -33,7 +33,7 @@ Send the pairing secret in the `Authorization` header using the `Bearer` scheme 
 
 [Preferences](brief.py) include `edition`, `style`, `voice`, `music`, `length`, `direct`, `enabled` and `minute`. Omitted fields take their defaults. Generating a film uses a snapshot of the supplied preferences and leaves saved settings alone. YouTube analysis and new refreshes each have a six-request rolling minute limit. The market client also enforces its provider quota across restarts.
 
-Poll `/job` while `status` is `running`. Each job includes `id`, `phase`, fractional `progress`, `trigger` (manual or morning), `episode` and `error`. A completed job is `ready`, `failed` or `cancelled`. Read `/state` again when it finishes. A running network request or voice pass may need to finish before cancellation takes effect. Jobs live in memory. Finished films and saved settings survive a normal restart.
+Poll `/job` while `status` is `running`. Each job includes `id`, `phase`, fractional `progress`, `trigger` (manual or morning), `episode` and `error`. A completed job is `ready`, `failed` or `cancelled`. Read `/state` again when it finishes. A running network request or voice pass may need to finish before cancellation takes effect. `/state.morningJob` also reports the latest scheduled job and its local `alertDate` (`YYYY-MM-DD`). The Mac saves this one result beside the schedule so a later manual job or restart cannot change the reel opened by an alert. An interruption or missing film produces a failure. Other jobs live in memory. Finished films and saved settings survive a normal restart.
 
 ## Morning delivery
 

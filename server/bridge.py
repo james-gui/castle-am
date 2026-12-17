@@ -30,6 +30,15 @@ MAX_BODY = 16 * 1024
 STORAGE = "Castle AM couldn’t save the file. Check free space and permissions on the Mac."
 MARKET = "Couldn’t refresh prices. Check the Mac’s connection and Massive Keychain entry."
 RENDER = "Couldn’t make this film. Check the Mac’s renderer and voice setup, then try again."
+REPLAY = "Couldn’t open the historical replay."
+INTERRUPTED = "The Mac stopped before confirming your morning reel. Open Reels to try again."
+MORNING_ERRORS = {
+    "market": MARKET,
+    "storage": STORAGE,
+    "render": RENDER,
+    "replay": REPLAY,
+    "stopped": INTERRUPTED,
+}
 PHASES = {"Directing shots", "Recording voice", "Building scenes", "Animating", "Finishing"}
 # Do not forward exception text or provider bodies, even for a recognized error type.
 YOUTUBE_ERRORS = {
@@ -235,6 +244,36 @@ def _render(*args):
     return studio.generate(*args)
 
 
+def _restore_morning(record):
+    """Rebuild only a known job shape. A persisted running claim has no surviving worker."""
+    if not isinstance(record, dict):
+        return None
+    ident, status = record.get("id"), record.get("status")
+    if not isinstance(ident, str) or not re.fullmatch(r"[0-9a-f]{32}", ident):
+        return None
+    episode = error = None
+    if status == "ready":
+        episode = record.get("episode")
+        if not isinstance(episode, str) or not IDENT.fullmatch(episode):
+            return None
+    elif status == "running":
+        status, error = "failed", INTERRUPTED
+    elif status == "failed":
+        code = record.get("failure")
+        error = MORNING_ERRORS.get(code, RENDER) if isinstance(code, str) else RENDER
+    elif status != "cancelled":
+        return None
+    return {
+        "id": ident,
+        "trigger": "morning",
+        "status": status,
+        "phase": status.capitalize(),
+        "progress": 1.0 if status == "ready" else 0.0,
+        "episode": episode,
+        "error": error,
+    }
+
+
 class Bridge:
     def __init__(self, support=SUPPORT, cache=CACHE, *, now=datetime.now, render=_render):
         self.support, self.cache = Path(support), Path(cache)
@@ -248,7 +287,7 @@ class Bridge:
         self.first = self.last = None
         self.issue = self.schedule_issue = ""
         self.refreshing = False
-        self.job = self.worker = None
+        self.job = self.morning_job = self.worker = None
         self.cancelled = threading.Event()
         self.attempts = {"/youtube": [], "/refresh": []}
         self.personal = self._cached()
@@ -262,6 +301,8 @@ class Bridge:
             if settings["enabled"] != (first is not None):
                 raise ValueError()
             self.settings, self.first, self.last = settings, first, last
+            if last:
+                self.morning_job = _restore_morning(raw.get("morningJob"))
         except FileNotFoundError:
             pass
         except (Problem, OSError, ValueError, TypeError, KeyError, RecursionError):
@@ -276,10 +317,19 @@ class Bridge:
             self.issue = MARKET
             return None
 
-    def _store(self, settings, first, last):
+    def _store(self, settings, first, last, morning):
         data = {"settings": settings, "first": first and first.isoformat(), "last": last and last.isoformat()}
+        if morning:
+            # The alert date and job identity are one atomic claim. Never persist provider text.
+            record = {key: morning[key] for key in ("id", "status", "episode")}
+            if morning["error"]:
+                record["failure"] = next(
+                    (code for code, message in MORNING_ERRORS.items() if message == morning["error"]),
+                    "render",
+                )
+            data["morningJob"] = record
         _save(self.path, _encode(data))
-        self.settings, self.first, self.last = settings, first, last
+        self.settings, self.first, self.last, self.morning_job = settings, first, last, morning
         self.schedule_issue = ""
 
     def configure(self, prefs):
@@ -289,9 +339,10 @@ class Bridge:
                 first = None
             elif not first or self.settings["minute"] != prefs["minute"]:
                 now = self.now()
-                passed = now.hour * 60 + now.minute > prefs["minute"]
-                first = now.date() + timedelta(days=int(passed))
-            self._store(prefs, first, self.last)
+                hour, minute = divmod(prefs["minute"], 60)
+                alert = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                first = now.date() + timedelta(days=int(now > alert))
+            self._store(prefs, first, self.last, self.morning_job)
 
     def tick(self):
         """Claim a local alert day before launching work, including across midnight."""
@@ -306,11 +357,9 @@ class Bridge:
             if day < self.first or (self.last and day <= self.last):
                 return
             try:
-                self._store(self.settings, self.first, day)
+                self.start(self.settings, "morning", alert_day=day)
             except OSError:
                 self.schedule_issue = STORAGE
-                return
-            self.start(self.settings, "morning")
 
     def state(self):
         with self.lock:
@@ -321,11 +370,25 @@ class Bridge:
                 "personal": self.personal,
                 "settings": self.settings,
                 "job": self.job and self.job.copy(),
+                "morningJob": self.morning_job and dict(self.morning_job, alertDate=self.last.isoformat()),
                 "refreshing": self.refreshing,
                 "issue": self.schedule_issue or self.issue,
             }
         # Take the job snapshot first. A ready job has already published its files.
         state["episodes"] = _library(self.films)
+        morning = state["morningJob"]
+        if (
+            morning
+            and morning["status"] == "ready"
+            and not any(item["id"] == morning["episode"] for item in state["episodes"])
+        ):
+            morning.update(
+                status="failed",
+                phase="Failed",
+                episode=None,
+                progress=0.0,
+                error="Your morning reel is no longer on the Mac. Open Reels to make a new one.",
+            )
         return state
 
     def _limit(self, path):
@@ -364,12 +427,11 @@ class Bridge:
     def _running(self):
         return self.job is not None and self.job["status"] == "running"
 
-    def start(self, prefs, trigger="manual"):
+    def start(self, prefs, trigger="manual", *, alert_day=None):
         with self.lock:
             if self._running():
                 raise Problem(409, "busy", "A film is already in progress.")
-            self.cancelled.clear()
-            self.job = {
+            job = {
                 "id": secrets.token_hex(16),
                 "status": "running",
                 "phase": "Preparing",
@@ -378,12 +440,27 @@ class Bridge:
                 "error": None,
                 "trigger": trigger,
             }
+            if alert_day is not None:
+                self._store(self.settings, self.first, alert_day, job)
+            self.cancelled.clear()
+            self.job = job
             self.worker = threading.Thread(target=self._generate, args=(prefs,), daemon=True)
             try:
                 self.worker.start()
             except RuntimeError:
-                self.job.update(status="failed", phase="Failed", error=RENDER)
+                self._finish(status="failed", phase="Failed", error=RENDER)
             return self.job.copy()
+
+    def _finish(self, **changes):
+        # Hold the same lock through publication so a manual job cannot replace this result,
+        # and persist current settings even if the user edited them during the render.
+        with self.lock:
+            self.job.update(**changes)
+            if self.job is self.morning_job:
+                try:
+                    self._store(self.settings, self.first, self.last, self.morning_job)
+                except OSError:
+                    self.schedule_issue = STORAGE
 
     def _progress(self, phase, fraction):
         with self.lock:
@@ -404,13 +481,12 @@ class Bridge:
             self._progress(None, 0.05)
             _private(self.films)
             episode = self.render(snapshot, prefs, self.films, self._progress)
-            with self.lock:
-                self.job.update(status="ready", phase="Ready", progress=1.0, episode=episode["id"])
+            self._finish(status="ready", phase="Ready", progress=1.0, episode=episode["id"])
             return
         except Cancelled:
             pass
         except market.MarketError:
-            error = "Couldn’t open the historical replay." if replay else MARKET
+            error = REPLAY if replay else MARKET
         except OSError as exc:
             if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EROFS):
                 error = STORAGE
@@ -418,9 +494,9 @@ class Bridge:
             error = RENDER
         with self.lock:
             if self.cancelled.is_set():
-                self.job.update(status="cancelled", phase="Cancelled")
+                self._finish(status="cancelled", phase="Cancelled")
             else:
-                self.job.update(status="failed", phase="Failed", error=error)
+                self._finish(status="failed", phase="Failed", error=error)
 
     def stop(self):
         with self.lock:

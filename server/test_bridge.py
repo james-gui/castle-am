@@ -146,6 +146,27 @@ class Morning(Isolated):
     def enable(self, minute=420):
         self.app.post("/settings", {"enabled": True, "minute": minute, "edition": "replay"})
 
+    def test_new_schedule_after_zero_seconds_starts_tomorrow(self):
+        self.now = self.now.replace(hour=7, minute=0, microsecond=1)
+        self.enable()
+        self.app.tick()
+        self.assertIsNone(self.app.state()["morningJob"])
+        self.app = self.restart()
+        self.now = self.now.replace(day=17, hour=6, minute=50)
+        self.app.tick()
+        self.wait()
+        self.assertEqual(self.app.state()["morningJob"]["alertDate"], "2026-12-17")
+
+    def test_exact_minute_and_later_edits_claim_only_one_morning(self):
+        self.now = self.now.replace(hour=7, minute=0)
+        self.enable()
+        self.app.tick()
+        first = self.wait()
+        self.enable(430)
+        self.app.tick()
+        self.assertEqual(self.render.call_count, 1)
+        self.assertEqual(self.app.state()["morningJob"]["id"], first["id"])
+
     def test_ten_minutes_before_and_no_repeat_even_after_restart(self):
         self.enable()
         self.app.tick()
@@ -170,11 +191,12 @@ class Morning(Isolated):
         self.assertIsNone(self.app.job)
         self.now = self.now.replace(minute=50)
         self.app.tick()
-        self.wait()
+        job = self.wait()
         self.now = self.now.replace(day=17, hour=0, minute=0)
         self.app = self.restart()
         self.app.tick()
         self.assertIsNone(self.app.job)
+        self.assertEqual(self.app.state()["morningJob"], dict(job, alertDate="2026-12-17"))
         self.assertEqual(self.render.call_count, 1)
 
     def test_repeated_local_hour_does_not_repeat_a_render(self):
@@ -200,17 +222,92 @@ class Morning(Isolated):
         self.assertIsNone(self.app.job)
 
     def test_catch_up_when_a_manual_job_finishes(self):
+        self.now = self.now.replace(hour=23, minute=55)
         self.render.side_effect = self.blocked
+        self.addCleanup(self.release.set)
         self.app.post("/generate", {"edition": "replay"})
         self.assertTrue(self.entered.wait(2))
-        self.enable(410)
+        self.enable(5)
         self.app.tick()
         self.assertIsNone(self.app.last)
+        self.assertIsNone(self.app.state()["morningJob"])
+        self.now = self.now.replace(day=17, hour=0, minute=6)
         self.release.set()
         self.wait()
         self.app.tick()
         self.assertEqual(self.wait()["trigger"], "morning")
+        self.assertEqual(self.app.state()["morningJob"]["alertDate"], "2026-12-17")
         self.assertEqual(self.render.call_count, 2)
+
+    def test_manual_job_does_not_replace_the_daily_reel_even_after_restart(self):
+        self.enable(410)
+        self.app.tick()
+        morning = dict(self.wait(), alertDate="2026-12-16")
+        self.app.post("/generate", {"edition": "replay"})
+        manual = self.wait()
+        state = self.app.state()
+        self.assertNotEqual(morning["episode"], manual["episode"])
+        self.assertEqual(state["job"], manual)
+        self.assertEqual(state["morningJob"], morning)
+        self.app = self.restart()
+        self.assertIsNone(self.app.state()["job"])
+        self.assertEqual(self.app.state()["morningJob"], morning)
+        self.app.post("/delete", {"id": morning["episode"]})
+        missing = self.app.state()["morningJob"]
+        self.assertEqual(missing["status"], "failed")
+        self.assertIsNone(missing["episode"])
+        self.assertIn("no longer", missing["error"])
+
+    def test_completion_preserves_settings_edited_during_render(self):
+        self.render.side_effect = self.blocked
+        self.addCleanup(self.release.set)
+        self.enable(410)
+        self.app.tick()
+        self.assertTrue(self.entered.wait(2))
+        running = self.app.state()["morningJob"]
+        self.assertEqual(running["status"], "running")
+        self.assertEqual(running["progress"], 0.52)
+        self.app.post("/settings", {"enabled": False, "voice": "michael"})
+        self.release.set()
+        self.wait()
+        after = self.restart()
+        self.assertFalse(after.settings["enabled"])
+        self.assertEqual(after.settings["voice"], "michael")
+        self.assertEqual(after.state()["morningJob"]["status"], "ready")
+
+    def test_failure_to_save_result_keeps_claim_and_does_not_replay_another_film(self):
+        self.render.side_effect = self.blocked
+        self.addCleanup(self.release.set)
+        self.enable(410)
+        self.app.tick()
+        self.assertTrue(self.entered.wait(2))
+        with patch.object(b.os, "fsync", side_effect=OSError(errno.ENOSPC, SECRET)):
+            self.release.set()
+            completed = self.wait()
+        self.assertEqual(self.app.state()["issue"], b.STORAGE)
+        self.app = self.restart()
+        self.app.tick()
+        self.assertIsNone(self.app.job)
+        interrupted = self.app.state()["morningJob"]
+        self.assertEqual(interrupted["id"], completed["id"])
+        self.assertEqual(interrupted["status"], "failed")
+        self.assertEqual(interrupted["error"], b.INTERRUPTED)
+        self.assertIsNone(interrupted["episode"])
+        self.assertEqual(self.render.call_count, 1)
+
+    def test_cancelled_morning_survives_restart(self):
+        self.render.side_effect = self.blocked
+        self.addCleanup(self.release.set)
+        self.enable(410)
+        self.app.tick()
+        self.assertTrue(self.entered.wait(2))
+        self.app.post("/cancel", {"id": self.app.job["id"]})
+        self.release.set()
+        self.wait("cancelled")
+        self.app = self.restart()
+        self.app.tick()
+        self.assertEqual(self.app.state()["morningJob"]["status"], "cancelled")
+        self.assertEqual(self.render.call_count, 1)
 
     def test_reservation_failure_and_failed_job_do_not_repeat(self):
         self.enable(410)
@@ -221,10 +318,31 @@ class Morning(Isolated):
         self.render.side_effect = OSError(errno.ENOSPC, SECRET)
         self.app.tick()
         self.assertEqual(self.wait("failed")["error"], b.STORAGE)
+        self.assertNotIn(SECRET, self.app.path.read_text())
         self.app = self.restart()
         self.app.tick()
         self.assertIsNone(self.app.job)
+        self.assertEqual(self.app.state()["morningJob"]["error"], b.STORAGE)
         self.assertEqual(self.render.call_count, 1)
+
+    def test_untrusted_or_legacy_history_does_not_disable_the_schedule_or_reveal_errors(self):
+        self.enable(410)
+        self.app.tick()
+        self.wait()
+        raw = json.loads(self.app.path.read_text())
+        raw["morningJob"].update(status="failed", failure=SECRET, error=SECRET)
+        self.app.path.write_text(json.dumps(raw))
+        state = self.restart().state()
+        self.assertEqual(state["morningJob"]["error"], b.RENDER)
+        self.assertIsNone(state["morningJob"]["episode"])
+        self.assertNotIn(SECRET, json.dumps(state))
+        del raw["morningJob"]
+        self.app.path.write_text(json.dumps(raw))
+        legacy = self.restart()
+        legacy.tick()
+        self.assertTrue(legacy.settings["enabled"])
+        self.assertIsNone(legacy.state()["morningJob"])
+        self.assertIsNone(legacy.job)
 
 
 class HTTP(Isolated):
@@ -320,8 +438,12 @@ class HTTP(Isolated):
                 break
             time.sleep(0.01)
         self.assertIsNotNone(self.app.worker)
-        self.assertEqual(self.wait()["trigger"], "morning")
-        self.assertEqual(len(self.call("/state")["episodes"]), 1)
+        job = self.wait()
+        self.assertEqual(job["trigger"], "morning")
+        state = self.call("/state")
+        self.assertEqual(len(state["episodes"]), 1)
+        self.assertEqual(state["morningJob"], dict(job, alertDate="2026-12-16"))
+        self.assertEqual(self.call("/job")["job"], job)
 
     def test_malformed_oversized_and_invalid_preferences(self):
         for body in [
