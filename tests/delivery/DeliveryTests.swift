@@ -156,6 +156,7 @@ func film(_ id: String) -> Episode {
     await failureAndCancellation()
     await lifecycle(returnEarly: false)
     await lifecycle(returnEarly: true)
+    await interruptedActivation()
     await handoff()
     await shortcut()
     await referenceMix()
@@ -414,6 +415,30 @@ func film(_ id: String) -> Episode {
     precondition(library.playback?.id == "correct" && !library.deliveryPending)
     library.deactivate()
     print("continuous manual to morning job polling passed")
+  }
+  static func interruptedActivation() async {
+    Stub.reset()
+    let downloading = Gate()
+    Stub.downloading = downloading
+    Stub.films = [film("unrelated"), film("scheduled")]
+    Stub.morning = job("claimed", state: "ready", day: today, episode: "scheduled")
+    Notifications.deferred = .morning(today)
+    let library = Library()
+    library.activate()
+    await until("alert opening on launch") { library.pendingPlay == "scheduled" && downloading.entered }
+    // The scene's activation task owns this request. Its cancellation may arrive
+    // after a second activation has already attempted to open the same alert.
+    library.deactivate()
+    library.activate()
+    await until("new activation") { Stub.stateReads >= 2 }
+    await library.sync()
+    precondition(library.playback == nil && library.deliveryPending)
+    downloading.open()
+    await until("cancelled activation recovery") { !library.deliveryPending || library.playback != nil }
+    precondition(library.playback?.id == "scheduled" && library.banner == nil)
+    precondition(Stub.downloads.filter { $0 == "scheduled" }.count == 2)
+    library.deactivate()
+    print("cancelled cold launch resumed only the intended morning film")
   }
   static func shortcut() async {
     Stub.reset()

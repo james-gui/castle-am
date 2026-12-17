@@ -446,7 +446,14 @@ final class Library: ObservableObject {
       playback == nil, pendingPlay == nil, let request = delivery
     else { return }
     currentRoute = true
-    defer { currentRoute = false }
+    defer {
+      currentRoute = false
+      // A fast foreground return may have tried to resume while this route
+      // was still waiting for cancellation. Give the same request another turn.
+      if Task.isCancelled && active && delivery == request {
+        Task { await resumeDelivery() }
+      }
+    }
     page = .reels
     let today = DeliveryRequest.localDay()
     let target: Job?
@@ -532,6 +539,9 @@ final class Library: ObservableObject {
       playback = episode
       ready = nil
     } catch {
+      // A scene change cancels the activation task. Keep its alert pending
+      // until the new scene is active, without reporting a connection error.
+      if request != nil && Task.isCancelled { return }
       if delivery == request && (active || request == nil) {
         clearDelivery(Companion.message(error))
       }
