@@ -355,6 +355,7 @@ enum DeliveryRequest: Equatable {
   case morning(String)
   case preview
   case shortcut
+  case firstOpen(UUID)
   case generated(String)
 
   // The companion labels the local day of the alert, even if rendering began yesterday.

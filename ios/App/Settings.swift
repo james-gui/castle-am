@@ -8,6 +8,25 @@ func morningDate(_ minute: Int) -> Date {
 struct SettingsView: View {
   @EnvironmentObject private var library: Library
   @State private var morning = false
+  @State private var redirect = false
+  @State private var redirectStatus = "Off"
+  @Environment(\.scenePhase) private var phase
+  private func updateRedirect() {
+    guard let window = try? MorningGate.device.load() else {
+      redirectStatus = "Check setup"
+      return
+    }
+    if !window.enabled {
+      redirectStatus = "Off"
+      return
+    }
+    switch try? MorningGate.device.status() {
+    case .skipped: redirectStatus = "Skipped"
+    case .consumed: redirectStatus = "Done today"
+    case .claimed, nil: redirectStatus = "Check setup"
+    case .unclaimed: redirectStatus = "On"
+    }
+  }
   @State private var edition = false
   @State private var about = false
   @State private var compare = false
@@ -48,6 +67,8 @@ struct SettingsView: View {
                 : "Off"
             ) { morning = true }
             Hairline()
+            row("Morning redirect", "sunrise", redirectStatus) { redirect = true }
+            Hairline()
             row(
               "Market data", "chart.line.uptrend.xyaxis",
               library.current.replay ? "Replay" : "Massive"
@@ -77,7 +98,15 @@ struct SettingsView: View {
         }
       }.padding(20).padding(.bottom, 30)
     }.scrollIndicators(.hidden)
-      .sheet(isPresented: $morning) { MorningSheet().castleSheet() }
+      .onAppear(perform: updateRedirect)
+      .onChange(of: phase) { _, state in if state == .active { updateRedirect() } }
+      .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+        updateRedirect()
+      }
+      .sheet(isPresented: $morning, onDismiss: updateRedirect) { MorningSheet().castleSheet() }
+      .sheet(isPresented: $redirect, onDismiss: updateRedirect) {
+        MorningRedirectSettings().castleSheet()
+      }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
       .sheet(isPresented: $about) { AboutSheet().castleSheet() }
       .sheet(isPresented: $compare) { ComparisonSheet().castleSheet() }
@@ -200,6 +229,7 @@ struct MorningSheet: View {
   @State private var enabled = false
   @State private var busy = false
   @State private var denied = false
+  @State private var redirect = false
   @State private var result = ""
   var body: some View {
     VStack(spacing: 0) {
@@ -247,9 +277,18 @@ struct MorningSheet: View {
           SmallNote(
             "Tap the alert to play your reel. Preview alerts leave your daily schedule unchanged."
           )
-          SmallNote(
-            "In Shortcuts, choose Castle AM → Play daily brief to start your update on demand."
-          )
+          Button {
+            redirect = true
+          } label: {
+            HStack {
+              Label("Morning redirect", systemImage: "sunrise")
+              Spacer()
+              Image(systemName: "chevron.right").font(.footnote)
+            }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+          }.buttonStyle(SoftPress()).sheet(isPresented: $redirect) {
+            MorningRedirectSettings().castleSheet()
+          }
+          SmallNote("Play one reel when you first open an app like Instagram. Requires Shortcuts.")
         }.padding(.horizontal, 20).padding(.vertical, 12)
       }
     }.onAppear {

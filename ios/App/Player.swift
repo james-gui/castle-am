@@ -253,13 +253,16 @@ struct ReelPlayer: View {
   @State private var resumeWhenVisible = true
   @State private var first: Double
   let preview: Bool
-  init(item: Episode, start: Double, preview: Bool = false) {
-    self.preview = preview
+  let visit: MorningVisit?
+  init(item: Episode, start: Double, preview: Bool = false, visit: MorningVisit? = nil) {
+    self.visit = visit
+    self.preview = preview || visit?.preview == true
     _item = State(initialValue: item)
     _first = State(initialValue: start)
   }
   var playlist: [Episode] {
-    preview ? Episode.included : library.all.filter { $0.replay == item.replay }
+    if visit != nil { return [item] }
+    return preview ? Episode.included : library.all.filter { $0.replay == item.replay }
   }
   var index: Int { playlist.firstIndex(where: { $0.id == item.id }) ?? 0 }
   private var elapsed: String {
@@ -272,9 +275,12 @@ struct ReelPlayer: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 6) {
-        RoundAction("Close reel", "chevron.down", size: 33) { dismiss() }
+        RoundAction("Close reel", "chevron.down", size: 33) {
+          if let visit { library.endVisit(visit.id) } else { dismiss() }
+        }
         VStack(alignment: .leading, spacing: 1) {
-          Text(item.style.name).font(.system(size: 15, weight: .semibold))
+          Text(visit == nil ? item.style.name : preview ? "Preview" : "Morning brief").font(
+            .system(size: 15, weight: .semibold))
           Text(item.label + " · " + dateLabel(item.asOf)).font(.caption).foregroundStyle(Color.hint)
         }
         Spacer()
@@ -282,10 +288,16 @@ struct ReelPlayer: View {
           movie.muted ? "Unmute" : "Mute",
           movie.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 33
         ) { movie.muted.toggle() }
-        RoundAction("Share video", "square.and.arrow.up", size: 33) {
-          movie.pause()
-          export = true
-        }.disabled(switching || movie.failed)
+        if let visit {
+          if visit.destination != .previous && !movie.done {
+            MorningReturn(visit: visit, finished: false, compact: true, pause: movie.pause)
+          }
+        } else {
+          RoundAction("Share video", "square.and.arrow.up", size: 33) {
+            movie.pause()
+            export = true
+          }.disabled(switching || movie.failed)
+        }
       }.padding(.horizontal, 9)
       ZStack {
         MovieSurface(player: movie.player)
@@ -319,6 +331,12 @@ struct ReelPlayer: View {
           if playlist.count > 1 {
             Button("Previous reel") { step(-1) }
             Button("Next reel") { step(1) }
+          }
+        }
+        .accessibilityHidden(visit != nil && movie.done && movie.scrub == nil)
+        .overlay {
+          if let visit, movie.done, movie.scrub == nil {
+            MorningFinish(visit: visit)
           }
         }
       VStack(spacing: 1) {
@@ -362,13 +380,20 @@ struct ReelPlayer: View {
               .system(size: 13, weight: .medium)
             ).monospacedDigit().foregroundStyle(Color.labelSoft)
           Spacer()
-          Button {
-            movie.pause()
-            notes = true
-          } label: {
-            Label("Details", systemImage: "text.alignleft").font(.system(size: 14, weight: .medium))
+          if visit == nil || !movie.done {
+            Button {
+              movie.pause()
+              notes = true
+            } label: {
+              Label("Details", systemImage: "text.alignleft").font(
+                .system(size: 14, weight: .medium)
+              )
               .frame(height: 44)
-          }.disabled(switching)
+            }.disabled(switching)
+          } else {
+            Button("Replay", action: togglePlayback).font(.subheadline.weight(.medium))
+              .frame(minHeight: 44)
+          }
           if playlist.count > 1 {
             Button {
               step(1)

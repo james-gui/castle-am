@@ -47,6 +47,9 @@ final class Library: ObservableObject {
   @Published var usePrivacy = false
   @Published var lastID: String?
   @Published var deliveryError: String?
+  @Published private(set) var visit: MorningVisit?
+  @Published private(set) var visitFilm: Episode?
+  @Published private(set) var visitError: String?
   @Published private(set) var reminderIssue: String?
   @Published private var delivery: DeliveryRequest?
   var deliveryPending: Bool { delivery != nil }
@@ -71,6 +74,8 @@ final class Library: ObservableObject {
   private var retries = 0
   private var revision = 0
   private var currentRoute = false
+  private var playRevision = UUID()
+  private var visitJobID: String?
 
   init() {
     let defaults = LocalStore.standard
@@ -189,6 +194,7 @@ final class Library: ObservableObject {
   }
   func activate() {
     active = true
+    if let visit, !visit.preview, visit.day != DeliveryRequest.localDay() { endVisit(visit.id) }
     timer?.cancel()
     timer = Task {
       if Notifications.deferred != nil { await openReminder() } else { await sync() }
@@ -197,7 +203,7 @@ final class Library: ObservableObject {
       let issue = await Notifications.reminderIssue(for: candidate)
       guard !Task.isCancelled else { return }
       if options == candidate { reminderIssue = issue }
-      if !deliveryPending && playback == nil { await drain() }
+      if !deliveryPending && playback == nil && visit == nil { await drain() }
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(refreshing ? 3 : 18))
         guard !Task.isCancelled else { return }
@@ -307,10 +313,11 @@ final class Library: ObservableObject {
     generationError = nil
     ready = nil
     let chosen = renderOptions
+    let origin = delivery
     Task {
       do {
         let job: Job = try await Service.get("generate", body: JSONEncoder().encode(chosen))
-        if autoplay && delivery == .shortcut { delivery = .generated(job.id) }
+        if autoplay && origin != nil && delivery == origin { delivery = .generated(job.id) }
         connected = true
         working = job
         taskProgress = false
@@ -325,9 +332,12 @@ final class Library: ObservableObject {
         }
       } catch {
         taskProgress = false
-        if autoplay && delivery == .shortcut { clearDelivery() }
         generationError = Companion.message(error)
-        announce(Companion.message(error))
+        if autoplay && delivery == origin {
+          clearDelivery(Companion.message(error))
+        } else {
+          announce(Companion.message(error))
+        }
         await sync()
       }
     }
@@ -418,7 +428,42 @@ final class Library: ObservableObject {
   }
   func openDaily() async { await queueDelivery(.shortcut) }
 
+  /// A first open uses the same playback, job polling and cancellation rules
+  /// as a notification, with its own return destination and a single film.
+  func beginVisit(_ entry: MorningVisit) async {
+    guard entry.preview || entry.day == DeliveryRequest.localDay() else { return }
+    guard visit?.id != entry.id else { return }
+    clearDelivery()
+    // A manual download can finish after both the handoff and a quick exit.
+    playRevision = UUID()
+    visit = entry
+    visitError = nil
+    visitJobID = nil
+    visitFilm = nil
+    ready = nil
+    banner = nil
+    makingReel = false
+    playback = nil
+    deliveryBlocked = false
+    await queueDelivery(.firstOpen(entry.id))
+  }
+  func retryVisit(_ id: UUID) async {
+    guard visit?.id == id, visitFilm == nil, !deliveryPending else { return }
+    visitError = nil
+    visitJobID = nil
+    await queueDelivery(.firstOpen(id))
+  }
+  func endVisit(_ id: UUID) {
+    guard visit?.id == id else { return }
+    clearDelivery()
+    visitFilm = nil
+    visitError = nil
+    visit = nil
+    visitJobID = nil
+    deliveryBlocked = false
+  }
   private func queueDelivery(_ request: DeliveryRequest) async {
+    if let visit, request != .firstOpen(visit.id) { endVisit(visit.id) }
     guard request != delivery else { return }
     if request == .shortcut, case .generated = delivery { return }
     clearDelivery()
@@ -430,7 +475,9 @@ final class Library: ObservableObject {
     retry?.cancel()
     retry = nil
     retries = 0
-    if let message { announce(message) }
+    if let message {
+      if visit != nil { visitError = message } else { announce(message) }
+    }
   }
   private func retryDelivery() {
     guard retry == nil else { return }
@@ -442,6 +489,10 @@ final class Library: ObservableObject {
     }
   }
   func resumeDelivery() async {
+    if let visit, !visit.preview, visit.day != DeliveryRequest.localDay() {
+      endVisit(visit.id)
+      return
+    }
     guard active, !deliveryBlocked, sheets.isEmpty, !makingReel, !currentRoute, fetching == nil,
       playback == nil, pendingPlay == nil, let request = delivery
     else { return }
@@ -454,10 +505,41 @@ final class Library: ObservableObject {
         Task { await resumeDelivery() }
       }
     }
-    page = .reels
+    if visit == nil { page = .reels }
     let today = DeliveryRequest.localDay()
     let target: Job?
     switch request {
+    case .firstOpen(let id):
+      guard let visit, visit.id == id else {
+        clearDelivery()
+        return
+      }
+      if let visitJobID {
+        // The scheduled render can be replaced while we poll or download.
+        // Only a fresh, explicit retry may adopt its replacement.
+        guard let scheduled = morningJob, scheduled.id == visitJobID, scheduled.alertDate == today
+        else {
+          clearDelivery("This morning’s render changed. Retry to check the latest reel.")
+          return
+        }
+        target = scheduled
+      } else if !visit.preview, options.enabled, let scheduled = morningJob,
+        scheduled.alertDate == today
+      {
+        visitJobID = scheduled.id
+        target = scheduled
+      } else {
+        if let film = preferred, visit.preview || current.replay || !connected || !personalIsSaved {
+          await play(film, request: request)
+        } else if visit.preview {
+          clearDelivery("There’s no reel for this close yet. Create one in Reels and try again.")
+        } else if !connected {
+          clearDelivery(Companion.offline)
+        } else if !running {
+          generate(autoplay: true)
+        }
+        return
+      }
     case .preview:
       // Preview alerts never start a render or alter the daily schedule.
       if let film = preferred ?? Episode.included.first {
@@ -521,8 +603,9 @@ final class Library: ObservableObject {
     await play(film, request: request)
   }
   func play(_ episode: Episode, from time: Double = 0, request: DeliveryRequest? = nil) async {
-    guard pendingPlay == nil else { return }
+    guard pendingPlay == nil, request != nil || visit == nil else { return }
     if request == nil { clearDelivery() }
+    let activeRevision = playRevision
     pendingPlay = episode.id
     defer {
       pendingPlay = nil
@@ -530,19 +613,24 @@ final class Library: ObservableObject {
     }
     do {
       _ = try await Service.download(episode, video: true)
-      guard delivery == request else { return }
+      guard activeRevision == playRevision, delivery == request, request != nil || visit == nil
+      else { return }
       if request != nil {
         guard active, !deliveryBlocked, sheets.isEmpty, !makingReel else { return }
+        if let visit, !visit.preview, visit.day != DeliveryRequest.localDay() {
+          endVisit(visit.id)
+          return
+        }
         clearDelivery()
       }
       seekingChapter = time
-      playback = episode
+      if visit != nil { visitFilm = episode } else { playback = episode }
       ready = nil
     } catch {
       // A scene change cancels the activation task. Keep its alert pending
       // until the new scene is active, without reporting a connection error.
       if request != nil && Task.isCancelled { return }
-      if delivery == request && (active || request == nil) {
+      if activeRevision == playRevision && delivery == request && (active || request == nil) {
         clearDelivery(Companion.message(error))
       }
     }
@@ -611,7 +699,7 @@ final class Library: ObservableObject {
       name: meta.title, link: url, source: "gemini", summary: meta.summary, style: style)
   }
   func drain() async {
-    guard !handlingQueue, let dir = try? Self.sharedInbox(),
+    guard visit == nil, !deliveryPending, !handlingQueue, let dir = try? Self.sharedInbox(),
       let pending = try? Inbox.pending(in: dir),
       !pending.isEmpty
     else { return }

@@ -46,7 +46,12 @@ final class Memory {
   static var created = [Options]()
   static var reject = false
   static var saveError: Companion.Failure?
-  static var reading: Gate?, posting: Gate?, downloading: Gate?
+  static var reading: Gate?, posting: Gate?, downloading: Gate?, generating: Gate?
+  static var heldID: String?
+  static var failedDownloads = Set<String>()
+  static var generationFailure: Companion.Failure?
+  static var inboxDirectory: URL?
+  static var inboxReads = 0
   static var refreshing = false
   static var issue = ""
   static func reset() {
@@ -69,6 +74,12 @@ final class Memory {
     reading = nil
     posting = nil
     downloading = nil
+    generating = nil
+    heldID = nil
+    failedDownloads = []
+    generationFailure = nil
+    inboxDirectory = nil
+    inboxReads = 0
     Notifications.deferred = nil
   }
   static func get<T>(_ path: String, body: Data? = nil, timeout: Double = 6) async throws -> T {
@@ -83,6 +94,8 @@ final class Memory {
       return response as! T
     case "generate":
       created.append(try JSONDecoder().decode(Options.self, from: body!))
+      await generating?.hold()
+      if let generationFailure { throw generationFailure }
       latest = job("manual", state: "running")
       return latest as! T
     case "job": return Companion.Status(job: latest) as! T
@@ -108,11 +121,18 @@ final class Memory {
   }
   static func download(_ item: Episode, video: Bool) async throws -> URL {
     downloads.append(item.id)
-    await downloading?.hold()
+    if heldID == nil || heldID == item.id { await downloading?.hold() }
     try Task.checkCancellation()
+    if failedDownloads.contains(item.id) {
+      throw Companion.Failure(error: "Fixture download unavailable", code: "missing")
+    }
     return item.video
   }
-  static func inbox() throws -> URL { throw URLError(.fileDoesNotExist) }
+  static func inbox() throws -> URL {
+    inboxReads += 1
+    guard let inboxDirectory else { throw URLError(.fileDoesNotExist) }
+    return inboxDirectory
+  }
 }
 
 func job(_ id: String, state: String, day: String? = nil, episode: String? = nil) -> Job {
@@ -160,6 +180,25 @@ func film(_ id: String) -> Episode {
     await handoff()
     await shortcut()
     await referenceMix()
+    returnDestinations()
+    await scheduledVisit()
+    await visitFailures()
+    await replacedSchedule()
+    await visitSelection()
+    await visitRender()
+    await visitRenderFailures()
+    await skipGeneration()
+    await skipPending()
+    await rapidVisits()
+    await interruptedManualPlay()
+    await visitSheetsAndInbox()
+    await visitBackground()
+    await visitDayChange()
+    if !failures.isEmpty {
+      for failure in failures { print(failure) }
+      exit(EXIT_FAILURE)
+    }
+    print("Morning visits, return destinations, job ownership, skip, retry, lifecycle and inbox passed")
     print("Passed offline delivery checks")
   }
   static func referenceMix() async {
@@ -458,5 +497,469 @@ func film(_ id: String) -> Episode {
     precondition(library.playback?.id == "requested")
     library.deactivate()
     print("shortcut renders and opens only its own returned job")
+  }
+}
+
+extension DeliveryTests {
+  static var failures = [String]()
+  static func check(_ value: Bool, _ message: String, line: UInt = #line) {
+    if !value { failures.append("DeliveryTests.swift:\(line) \(message)") }
+  }
+  static func activated() async -> Library {
+    let library = Library()
+    library.activate()
+    await until("activation") { Stub.stateReads > 0 }
+    return library
+  }
+
+  static func visitFailures() async {
+    for state in ["failed", "cancelled", "ready"] {
+      Stub.reset()
+      Stub.settings.enabled = true
+      Stub.films = [film("unrelated")]
+      Stub.morning = job("expected", state: state, day: today, episode: "gone")
+      let library = await activated()
+      let visit = MorningVisit(destination: .instagram)
+      await library.beginVisit(visit)
+      check(library.visit == visit && library.visitFilm == nil && library.playback == nil,
+            "A \(state) morning job must not start an unrelated film")
+      check(!library.deliveryPending && library.visitError != nil && library.banner == nil,
+            "A \(state) morning job needs a retryable handoff error")
+      check(Stub.created.isEmpty, "A \(state) morning job must not trigger another render")
+      if state == "failed" {
+        check(library.visitError == "Specific render failure", "Report the failed job's explanation")
+      }
+      library.endVisit(visit.id)
+      library.deactivate()
+    }
+  }
+
+  static func interruptedManualPlay() async {
+    Stub.reset()
+    let library = await activated()
+    let gate = Gate()
+    Stub.heldID = "old-manual"
+    Stub.downloading = gate
+    let old = Task { await library.play(film("old-manual"), from: 17) }
+    await until("manual download") { gate.entered && library.pendingPlay == Stub.heldID }
+    let visit = MorningVisit(destination: .maps)
+    await library.beginVisit(visit)
+    library.endVisit(visit.id)
+    gate.open()
+    await old.value
+    check(library.playback == nil && library.seekingChapter == 0,
+          "Skipping a visit must not revive a superseded manual download")
+    library.deactivate()
+  }
+}
+
+extension DeliveryTests {
+  static func checkFilm(_ library: Library, _ entry: MorningVisit, _ id: String, line: UInt = #line) {
+    check(library.visit == entry && library.visitFilm?.id == id,
+          "Expected visit film \(id), got \(library.visitFilm?.id ?? "none")", line: line)
+    check(library.playback == nil && !library.deliveryPending && library.pendingPlay == nil
+          && library.visitError == nil && library.seekingChapter == 0,
+          "Visit must own a single player starting at zero", line: line)
+  }
+
+  static func checkEnded(_ library: Library, line: UInt = #line) {
+    check(library.visit == nil && library.visitFilm == nil && library.visitError == nil
+          && library.playback == nil && !library.deliveryPending && library.pendingPlay == nil,
+          "A dismissed visit must not leave an active player or route", line: line)
+  }
+
+  static func personalMarket(stale: Bool = false) -> Market {
+    var market = Market.sample
+    market.provider = "Massive"
+    market.stale = stale
+    precondition(market.hasDailyCloses)
+    return market
+  }
+
+  static func personalFilm(_ id: String) -> Episode {
+    var item = film(id)
+    item.provider = "Massive"
+    return item
+  }
+
+  static func returnDestinations() {
+    let allowed: [(ReturnApp, [String], [String])] = [
+      (.instagram, ["Instagram", "com.burbn.instagram"], ["https://www.instagram.com/", "instagram://app"]),
+      (.tiktok, ["TikTok", "com.zhiliaoapp.musically"], ["https://www.tiktok.com/", "tiktok://"]),
+      (.youtube, ["YouTube", "com.google.ios.youtube"], ["https://www.youtube.com/", "youtube://"]),
+      (.reddit, ["Reddit", "com.reddit.reddit"], ["https://www.reddit.com/", "reddit://"]),
+      (.twitter, ["X", "Twitter", "com.atebits.tweetie2"], ["https://x.com/", "twitter://"]),
+      (.shortcuts, ["Shortcuts", "com.apple.shortcuts"], ["shortcuts://"]),
+      (.maps, ["Maps", "Apple Maps", "com.apple.maps"], ["maps://"])
+    ]
+    check(Set(allowed.map { $0.0 } + [.previous]) == Set(ReturnApp.allCases), "Audit all destinations")
+    for (app, names, urls) in allowed {
+      for name in names {
+        check(ReturnApp.resolve(" \n" + name.uppercased() + "  ") == app, "Recognize \(name)")
+      }
+      check(app.routes.map(\.absoluteString) == urls, "Unexpected return address for \(app)")
+      check(!MorningVisit(destination: app).autoReturn, "Automatic return is opt-in")
+      check(MorningVisit(destination: app, autoReturn: true).autoReturn, "Honor a chosen return app")
+    }
+    for name: String? in [nil, "", " \n\t"] {
+      check(ReturnApp.resolve(name, fallback: .maps) == .maps, "Honor the configured default")
+    }
+    for name in ["instagram://app", "https://www.youtube.com/", "com.apple.maps?to=place",
+                 "shortcuts://run-shortcut?name=Example", "castleam://daily", "Instagram.example",
+                 "Youtube\u{0}Maps", "X\nMaps", "Maps/../", "Unknown", String(repeating: "a", count: 100)] {
+      let result = ReturnApp.resolve(name, fallback: .instagram)
+      check(result == .previous && result.routes.isEmpty, "Refuse non-app input")
+      check(!MorningVisit(destination: result, autoReturn: true).autoReturn, "No implicit callback")
+    }
+  }
+
+  static func scheduledVisit() async {
+    Stub.reset()
+    Stub.settings.enabled = true
+    Stub.morning = job("claim", state: "running", day: today)
+    Stub.latest = Stub.morning
+    Stub.films = [film("unrelated")]
+    let library = Library()
+    let entry = MorningVisit(destination: .youtube, autoReturn: true)
+    await library.beginVisit(entry)
+    check(Stub.stateReads == 0 && library.deliveryPending, "Cold handoff waits for activation")
+    library.activate()
+    await until("scheduled claim") { library.working?.id == "claim" }
+    check(library.visitFilm == nil && library.deliveryPending, "Wait for today's render")
+    Stub.morning = job("claim", state: "ready", day: today, episode: "scheduled")
+    Stub.latest = job("newer-manual", state: "ready", episode: "unrelated")
+    Stub.films.append(film("scheduled"))
+    await library.sync()
+    checkFilm(library, entry, "scheduled")
+    let reads = Stub.stateReads
+    await library.beginVisit(entry)
+    await library.retryVisit(entry.id)
+    await library.play(film("jump"), from: 27)
+    checkFilm(library, entry, "scheduled")
+    check(Stub.created.isEmpty && Stub.stateReads == reads && !Stub.downloads.contains("jump"),
+          "Duplicate handoffs, retries and sheet callbacks cannot interrupt a playing visit")
+    await library.openDaily()
+    check(library.playback?.id == "scheduled" && library.visit == nil && library.visitFilm == nil,
+          "The normal shortcut must take over with an ordinary player")
+    library.deactivate()
+  }
+
+  static func replacedSchedule() async {
+    for replacement in [false, true] {
+      Stub.reset()
+      Stub.settings.enabled = true
+      Stub.morning = job("claimed", state: "running", day: today)
+      Stub.latest = Stub.morning
+      let library = await activated()
+      let entry = MorningVisit(destination: .reddit)
+      await library.beginVisit(entry)
+      check(library.deliveryPending && library.visitFilm == nil, "A pending job owns this visit")
+      Stub.morning = replacement ? job("different", state: "ready", day: today, episode: "other") : nil
+      Stub.latest = job("later", state: "ready", episode: "other")
+      Stub.films = [film("other")]
+      await library.sync()
+      check(library.visit == entry && library.visitFilm == nil && library.visitError != nil
+            && !library.deliveryPending && Stub.created.isEmpty,
+            "A missing or replaced morning claim must not autoplay another job (replaced = \(replacement))")
+      library.endVisit(entry.id)
+      library.deactivate()
+    }
+  }
+
+  static func visitSelection() async {
+    for scenario in ["fresh", "cached", "bundled", "offlineMissing", "preview", "yesterday", "disabled"] {
+      Stub.reset()
+      let entry = MorningVisit(destination: .maps, preview: scenario == "preview")
+      var expected: String? = "matched"
+      switch scenario {
+      case "bundled":
+        Stub.reject = true
+        let bundle = Episode.included.first!
+        check(bundle.replay && FileManager.default.fileExists(atPath: bundle.video.path),
+              "The offline fixture must contain a genuine bundled replay")
+        expected = bundle.id
+      case "cached", "offlineMissing":
+        Stub.reject = true
+        Library.save(personalMarket(), "market")
+        Library.save([film("wrong-provider"), personalFilm("matched")], "films")
+        if scenario == "offlineMissing" {
+          Stub.failedDownloads = ["matched"]
+          expected = nil
+        }
+      case "preview":
+        Stub.personal = personalMarket()
+        expected = nil
+      case "yesterday", "disabled":
+        Stub.settings.enabled = scenario == "yesterday"
+        let day = scenario == "yesterday" ? "2000-01-01" : today
+        Stub.morning = job("other", state: "ready", day: day, episode: "wrong-provider")
+        fallthrough
+      default:
+        Stub.personal = personalMarket()
+        var earlier = personalFilm("old-close")
+        earlier.asOf = Market.sample.previousDate
+        Stub.films = [film("wrong-provider"), earlier, personalFilm("matched")]
+      }
+      let library = await activated()
+      await library.beginVisit(entry)
+      if let expected {
+        checkFilm(library, entry, expected)
+        if scenario == "cached" { check(library.personalIsSaved, "A cached close must stay labelled saved") }
+      } else {
+        check(library.visit == entry && library.visitError != nil && !library.deliveryPending
+              && library.visitFilm == nil && library.playback == nil, "Expected a recoverable \(scenario) error")
+        if scenario == "offlineMissing" {
+          let reads = Stub.stateReads
+          await library.retryVisit(UUID())
+          check(Stub.stateReads == reads, "Ignore retry from an old session")
+          Stub.failedDownloads = []
+          await library.retryVisit(entry.id)
+          checkFilm(library, entry, "matched")
+        }
+      }
+      check(Stub.created.isEmpty && Stub.postCount == 0, "\(scenario) must not create a render or schedule")
+      library.endVisit(entry.id)
+      checkEnded(library)
+      library.deactivate()
+    }
+  }
+
+  static func visitRender() async {
+    for stale in [false, true] {
+      Stub.reset()
+      Stub.personal = personalMarket(stale: stale)
+      if stale { Stub.films = [personalFilm("stale")] }
+      let library = await activated()
+      let entry = MorningVisit(destination: .tiktok)
+      await library.beginVisit(entry)
+      await until("visit's own generation") { library.working?.id == "manual" }
+      await library.beginVisit(entry)
+      await library.retryVisit(entry.id)
+      await library.sync()
+      check(Stub.created.count == 1 && Stub.created.first?.edition == "personal" && library.deliveryPending,
+            "Missing or stale personal data must start at most one visit job")
+      Stub.films = [personalFilm("unrelated"), personalFilm("owned")]
+      Stub.latest = job("manual", state: "ready", episode: "owned")
+      await library.sync()
+      checkFilm(library, entry, "owned")
+      library.endVisit(entry.id)
+      checkEnded(library)
+      library.deactivate()
+    }
+  }
+
+  static func visitRenderFailures() async {
+    for mode in ["failed", "cancelled", "dropped", "replaced", "missing", "post"] {
+      Stub.reset()
+      Stub.personal = personalMarket()
+      if mode == "post" { Stub.generationFailure = .init(error: "Fixture unavailable", code: "denied") }
+      let library = await activated()
+      let visit = MorningVisit(destination: .maps)
+      await library.beginVisit(visit)
+      await until("generate reply") { !library.taskProgress }
+      Stub.films = [personalFilm("wrong")]
+      switch mode {
+      case "post": break
+      case "dropped": Stub.latest = nil
+      case "replaced": Stub.latest = job("different", state: "ready", episode: "wrong")
+      case "missing": Stub.latest = job("manual", state: "ready", episode: "gone")
+      default: Stub.latest = job("manual", state: mode)
+      }
+      await library.sync()
+      check(Stub.created.count == 1 && !library.deliveryPending && library.visit == visit
+            && library.visitError != nil && library.visitFilm == nil && library.playback == nil,
+            "Generation \(mode) must report a recoverable error without falling back to another film")
+      library.endVisit(visit.id)
+      checkEnded(library)
+      library.deactivate()
+    }
+  }
+
+  static func skipGeneration() async {
+    for inFlight in [true, false] {
+      Stub.reset()
+      Stub.personal = personalMarket()
+      let gate = Gate()
+      if inFlight { Stub.generating = gate }
+      let library = await activated()
+      let entry = MorningVisit(destination: .reddit)
+      await library.beginVisit(entry)
+      await until("pending render") { inFlight ? gate.entered : library.working?.running == true }
+      library.endVisit(entry.id)
+      gate.open()
+      await until("accepted after skip") { !library.taskProgress }
+      Stub.films = [personalFilm("later")]
+      Stub.latest = job("manual", state: "ready", episode: "later")
+      await library.sync()
+      checkEnded(library)
+      check(Stub.created.count == 1 && library.ready?.id == "later",
+            "Skip should leave the render available without autoplay")
+      library.deactivate()
+    }
+  }
+
+  static func skipPending() async {
+    for reading in [true, false] {
+      Stub.reset()
+      Stub.films = [film("target")]
+      let library = await activated()
+      let gate = Gate()
+      if reading { Stub.reading = gate } else { Stub.downloading = gate }
+      let entry = MorningVisit(destination: .twitter)
+      let launch = Task { await library.beginVisit(entry) }
+      await until("suspended visit") { gate.entered }
+      library.endVisit(entry.id)
+      gate.open()
+      await launch.value
+      await library.sync()
+      checkEnded(library)
+      check(library.banner == nil && Stub.created.isEmpty, "A skipped visit must remain quiet")
+      library.deactivate()
+    }
+  }
+
+  static func rapidVisits() async {
+    Stub.reset()
+    Stub.settings.enabled = true
+    Stub.films = [film("preview"), film("scheduled")]
+    Stub.morning = job("claimed", state: "ready", day: today, episode: "scheduled")
+    let library = await activated()
+    let gate = Gate()
+    Stub.heldID = "scheduled"
+    Stub.downloading = gate
+    let first = MorningVisit(destination: .instagram)
+    let second = MorningVisit(destination: .maps, preview: true)
+    let launch = Task { await library.beginVisit(first) }
+    await until("first handoff download") { gate.entered }
+    await library.beginVisit(second)
+    library.endVisit(first.id)
+    await library.retryVisit(first.id)
+    check(library.visit == second && library.visitFilm == nil, "A late dismissal must not cancel a new visit")
+    gate.open()
+    await launch.value
+    await until("pending replacement") { library.visitFilm != nil || library.visitError != nil }
+    checkFilm(library, second, "preview")
+    check(Stub.created.isEmpty && Stub.postCount == 0, "The second preview leaves the schedule untouched")
+    library.endVisit(second.id)
+    Notifications.deferred = .morning(today)
+    await library.openReminder()
+    check(library.playback?.id == "scheduled" && library.visit == nil, "Reminder still reaches the normal player")
+    library.deactivate()
+  }
+}
+
+extension DeliveryTests {
+  static func visitSheetsAndInbox() async {
+    Stub.reset()
+    let folder = URL.temporaryDirectory.appending(path: "castle-visit-" + UUID().uuidString)
+    try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let item = Reference(link: "https://www.instagram.com/reel/sample_id/", look: "ink")
+    try! Inbox.write(item, to: folder)
+    Stub.inboxDirectory = folder
+    let library = Library()
+    let outer = UUID(), inner = UUID()
+    library.openedSheet(outer)
+    library.openedSheet(inner)
+    library.page = .settings
+    library.makingReel = true
+    library.playback = film("old")
+    library.deliveryBlocked = true
+    let entry = MorningVisit(destination: .maps)
+    await library.beginVisit(entry)
+    library.activate()
+    await until("cold visit under two sheets") { library.connected }
+    check(!library.makingReel && library.playback == nil && library.deliveryPending,
+          "The visit should retire the old composer and player")
+    library.closedSheet(inner)
+    await library.resumeDelivery()
+    await library.drain()
+    check(library.visitFilm == nil && library.deliveryPending && Stub.inboxReads == 0,
+          "Wait for the outer sheet before playback or processing incoming shares")
+    library.closedSheet(outer)
+    await until("last sheet dismissal") { library.visitFilm != nil }
+    checkFilm(library, entry, "morning")
+    await library.drain()
+    check(Stub.inboxReads == 0 && library.references.isEmpty && library.page == .settings
+          && (try! Inbox.pending(in: folder)).map(\.id) == [item.id],
+          "The handoff must preserve the pending inbox item and previous tab")
+    library.endVisit(entry.id)
+    await library.drain()
+    check(library.references.map(\.id) == [item.id] && library.makingReel
+          && (try! Inbox.pending(in: folder)).isEmpty, "Process the pending share after returning")
+    library.saveOptions(immediate: true) // Cancel the delayed write before resetting the stub.
+    library.deactivate()
+  }
+
+  static func visitBackground() async {
+    for returnEarly in [false, true] {
+      Stub.reset()
+      let gate = Gate()
+      Stub.downloading = gate
+      let library = Library()
+      let entry = MorningVisit(destination: .instagram)
+      await library.beginVisit(entry)
+      library.activate()
+      await until("initial visit download") { gate.entered && library.pendingPlay != nil }
+      library.deactivate()
+      if returnEarly {
+        library.activate()
+        await until("return before cancelled download finishes") { Stub.stateReads >= 2 }
+      }
+      gate.open()
+      if !returnEarly {
+        await until("background cancellation") { library.pendingPlay == nil }
+        check(library.deliveryPending && library.visit == entry && library.visitFilm == nil
+              && library.playback == nil && library.visitError == nil, "Never autoplay in the background")
+        library.activate()
+      }
+      await until("foreground visit retry") { library.visitFilm != nil || library.visitError != nil }
+      checkFilm(library, entry, "morning")
+      check(Stub.downloads == ["morning", "morning"], "Exactly one retry after activation cancellation")
+      library.endVisit(entry.id)
+      library.deactivate()
+    }
+  }
+
+  static func visitDayChange() async {
+    // Test process only. Simulate travelling across the date line without changing the system clock.
+    func zone(_ name: String?) {
+      if let name { setenv("TZ", name, 1) } else { unsetenv("TZ") }
+      tzset()
+      NSTimeZone.resetSystemTimeZone()
+    }
+    let original = getenv("TZ").map { String(cString: $0) }
+    defer { zone(original) }
+    for downloading in [false, true] {
+      Stub.reset()
+      zone("Etc/GMT+12")
+      let entry = MorningVisit(destination: .maps)
+      let library = await activated()
+      if downloading {
+        let gate = Gate()
+        Stub.downloading = gate
+        let task = Task { await library.beginVisit(entry) }
+        await until("visit crossing midnight") { gate.entered }
+        zone("Pacific/Kiritimati")
+        gate.open()
+        await task.value
+      } else {
+        await library.beginVisit(entry)
+        checkFilm(library, entry, "morning")
+        library.deactivate()
+        zone("Pacific/Kiritimati")
+        library.activate()
+      }
+      precondition(entry.day != DeliveryRequest.localDay())
+      checkEnded(library)
+      await library.beginVisit(entry)
+      checkEnded(library)
+      await library.sync()
+      let fresh = MorningVisit(destination: .youtube)
+      await library.beginVisit(fresh)
+      checkFilm(library, fresh, "morning")
+      library.endVisit(fresh.id)
+      library.deactivate()
+    }
   }
 }

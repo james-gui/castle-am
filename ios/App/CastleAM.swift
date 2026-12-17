@@ -30,14 +30,54 @@ struct CastleHome: View {
     }
     CastleLaunch.shared.pending = nil
     switch destination {
+    case .morning(let visit): Task { await library.beginVisit(visit) }
     case .daily: Task { await library.openDaily() }
     case .studio:
+      if let visit = library.visit { library.endVisit(visit.id) }
       library.page = .reels
       library.makingReel = true
     }
   }
 
   var body: some View {
+    Group {
+      if let visit = library.visit {
+        MorningPlayback(visit: visit).id(visit.id)
+      } else {
+        tabs
+      }
+    }.preferredColorScheme(.dark)
+      .foregroundStyle(.white).tint(.mintGreen)
+      .onChange(of: phase, initial: true) { _, state in
+        if state == .active && !active {
+          active = true
+          library.activate()
+        } else if state != .active {
+          active = false
+          library.deactivate()
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: Notifications.action)) { _ in
+        Task { await library.openReminder() }
+      }
+      .onChange(of: library.deliveryPending) { _, pending in
+        if pending {
+          library.makingReel = false
+          library.playback = nil
+        }
+      }
+      .onOpenURL { url in
+        guard url.scheme == "castleam", let host = url.host,
+          let destination = CastleLaunch.Destination(rawValue: host)
+        else { return }
+        CastleLaunch.shared.pending = destination
+      }
+      .onChange(of: phase == .active ? CastleLaunch.shared.pending : nil, initial: true) {
+        openPendingDestination()
+      }
+  }
+
+  private var tabs: some View {
     VStack(spacing: 0) {
       ZStack {
         Color.base
@@ -81,33 +121,6 @@ struct CastleHome: View {
             .onTapGesture { withAnimation { library.banner = nil } }.transition(
               .move(edge: .top).combined(with: .opacity))
         }
-      }
-      .onChange(of: phase, initial: true) { _, state in
-        if state == .active && !active {
-          active = true
-          library.activate()
-        } else if state != .active {
-          active = false
-          library.deactivate()
-        }
-      }
-      .onReceive(NotificationCenter.default.publisher(for: Notifications.action)) { _ in
-        Task { await library.openReminder() }
-      }
-      .onChange(of: library.deliveryPending) { _, pending in
-        if pending {
-          library.makingReel = false
-          library.playback = nil
-        }
-      }
-      .onOpenURL { url in
-        guard url.scheme == "castleam", let host = url.host,
-          let destination = CastleLaunch.Destination(rawValue: host)
-        else { return }
-        CastleLaunch.shared.pending = destination
-      }
-      .onChange(of: phase == .active ? CastleLaunch.shared.pending : nil, initial: true) {
-        openPendingDestination()
       }
       .sheet(isPresented: $library.makingReel, onDismiss: resumeAfterDismissal) {
         Studio().castleSheet().onAppear { library.deliveryBlocked = true }
@@ -188,8 +201,19 @@ struct RenderStatus: View {
 
 // A shortcut can arrive before CastleHome subscribes on a cold launch.
 @MainActor @Observable
-private final class CastleLaunch {
-  enum Destination: String { case daily, studio }
+final class CastleLaunch {
+  enum Destination: Equatable {
+    case daily, studio
+    case morning(MorningVisit)
+    init?(rawValue: String) {
+      // A URL can never impersonate a Shortcuts authorization.
+      switch rawValue {
+      case "daily": self = .daily
+      case "studio": self = .studio
+      default: return nil
+      }
+    }
+  }
   static let shared = CastleLaunch()
   var pending: Destination?
 }
@@ -230,6 +254,9 @@ struct CastleShortcuts: AppShortcutsProvider {
     AppShortcut(
       intent: PlayDailyBriefIntent(), phrases: ["Play my daily brief in \(.applicationName)"],
       shortTitle: "Play daily brief", systemImageName: "play.rectangle.fill")
+    AppShortcut(
+      intent: MorningCheckIntent(), phrases: ["Check my morning brief in \(.applicationName)"],
+      shortTitle: "Check morning brief", systemImageName: "sunrise.fill")
     AppShortcut(
       intent: NewReelIntent(), phrases: ["Start a new reel in \(.applicationName)"],
       shortTitle: "New reel", systemImageName: "film")
