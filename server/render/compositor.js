@@ -5,6 +5,10 @@ const white = '#f9fbff',
 const sat = (a) => Math.max(0, Math.min(1, a));
 const ease = (x) => 1 - (1 - sat(x)) ** 3;
 const tone = (n) => (n === 0 ? white : n > 0 ? green : red);
+function dailyChange(pct) {
+  if (pct && Math.abs(pct) < 0.005) return (pct > 0 ? 'up ' : 'down ') + '<0.01%';
+  return (pct < 0 ? '−' : pct > 0 ? '+' : '') + Math.abs(pct).toFixed(2) + '%';
+}
 function legible(hex) {
   const parts = [1, 3, 5].map((s) => parseInt(hex.slice(s, s + 2), 16));
   return parts[0] * 0.25 + parts[1] * 0.65 + parts[2] * 0.1 > 148 ? hex : '#fff48c';
@@ -47,7 +51,8 @@ function titles(ctx, story, s, t, style) {
   const ink = style.treatment === 'ink',
     pixel = style.treatment === 'pixel';
   const accent = legible(style.palette[0]);
-  const amount = s.id === 'lead' || s.id === 'second' || s.id === 'intro' || s.id === 'recap';
+  const move = s.id === 'lead' || s.id === 'second' || s.id === 'intro';
+  const amount = move || s.id === 'recap';
   ctx.save();
   shade(ctx, [
     [0, '#03060de6'],
@@ -76,8 +81,13 @@ function titles(ctx, story, s, t, style) {
   const e = ease(t / 0.35);
   ctx.save();
   ctx.translate(225, 140 + 10 * (1 - e));
-  ctx.globalAlpha = 0.45 + 0.55 * e;
-  letter(ctx, s.label, 0, -41, 14, white, 392, 650, 'DM', 'center', 0.09);
+  // Let the old ticker leave the screen before identifying the next holding.
+  ctx.globalAlpha = s.index > 0 && style.cut !== 'hard' ? ease((t - 0.1) / 0.2) : 0.45 + 0.55 * e;
+  // A prior position value is the holding's total, not the per-share close.
+  const label = s.id === 'news' && s.title === 'Position size' && s.stat.startsWith('$')
+    ? s.symbol + '  /  POSITION AT PRIOR CLOSE'
+    : s.label;
+  letter(ctx, label, 0, -41, 14, white, 392, 650, 'DM', 'center', 0.09);
   ctx.shadowColor = '#0006';
   ctx.shadowBlur = 12;
   ctx.shadowOffsetY = 2;
@@ -97,12 +107,9 @@ function titles(ctx, story, s, t, style) {
   );
   ctx.shadowBlur = 0;
   if (['lead', 'second', 'intro', 'outro'].includes(s.id)) {
-    let sign = s.changePct < 0 ? '−' : s.changePct > 0 ? '+' : '';
-    let actual =
-      Math.abs(s.changePct) < 0.005 && s.changePct !== 0 ? '<0.01' : Math.abs(s.changePct).toFixed(2);
-    let p =
-      sign + actual + '%  ' + (['lead', 'second'].includes(s.id) ? s.symbol + ' stock' : 'portfolio');
-    letter(ctx, p, 0, 48, 16, white, 340, 630, 'DM', 'center', 0);
+    const subject = ['lead', 'second'].includes(s.id) ? s.symbol + ' stock' : 'Portfolio';
+    const p = subject + '  ·  ' + dailyChange(s.changePct) + ' vs prior close';
+    letter(ctx, p, 0, 48, 16, white, 378, 630, 'DM', 'center', 0);
   } else if (s.id === 'news' && s.source) {
     letter(
       ctx,
@@ -166,11 +173,11 @@ function titles(ctx, story, s, t, style) {
       ctx.shadowColor = 'transparent';
       let before = '';
       for (let [w, word] of line.entries()) {
-        ctx.fillStyle =
-          /[0-9$%]/.test(word) ||
-          (bold && line.length > 1 && w === line.length - 1 && !/[0-9$%]/.test(str))
-            ? accent
-            : white;
+        // Only the intro and stock beats narrate a single signed move. Recaps
+        // can mention both winners and losers, and balances have no direction.
+        const emphasis = bold && line.length > 1 && w === line.length - 1 && !/[0-9$%]/.test(str);
+        ctx.fillStyle = move && (emphasis || /[$%]/.test(word)) ? tone(s.delta) :
+          emphasis && s.source ? accent : white;
         ctx.fillText(word, x + measure(before), 0);
         before += word + ' ';
       }
@@ -189,7 +196,7 @@ function titles(ctx, story, s, t, style) {
         ctx,
         (r.change < 0 ? '−' : r.change > 0 ? '+' : '') +
           '$' +
-          Math.abs(r.change).toFixed(r.change !== 0 && Math.abs(r.change) < 1 ? 2 : 0),
+          Math.abs(r.change).toFixed(2),
         x,
         715,
         13,

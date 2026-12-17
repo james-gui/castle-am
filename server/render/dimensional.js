@@ -2,6 +2,7 @@
 // Distances are in stage units, +Z faces the audience, Y=0 is the tabletop.
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { awsDisclosure } from './figures.js';
 
 const { PI, sin, cos, exp, max, min, abs } = Math;
 const TAU = 2*PI;
@@ -831,7 +832,7 @@ function stage(scene, style, camera) {
     const tray=group(world,0,.04,.962);
     const parts=scene.parts?.length?scene.parts:[{symbol,change:scene.delta||0}];
     const step=min(.76,3.321/parts.length);
-    const largest=max(1,...parts.map(p=>abs(p.change)));
+    const largest=max(...parts.map(p=>abs(p.change)))||1;
     shade(tray,0,-.04,0,4.097,1.617);
     box(tray,ink,0,.087,0,3.493,.237,.859,.056);
     for(const [j,part] of parts.entries()) {
@@ -864,7 +865,7 @@ function stage(scene, style, camera) {
     else lens(1.31,.269,4.284,.06,.134,.196);
   } else if(id==='news' && (scene.title==='Position size'||scene.title==='Quarterly filing')) report();
   else if(topic==='retail'||(symbol==='AMZN' && id!=='news')) warehouse();
-  else if(topic==='cloud') datacenter(scene.title==='Operating profit');
+  else if(topic==='cloud') datacenter(awsDisclosure(scene)&&scene.title==='Operating profit');
   else if(topic==='chips') silicon();
   else if(topic==='cars') electric();
   else if(topic==='earnings'||topic==='finance') vault();
@@ -895,7 +896,7 @@ export function createLayer(width,height) {
   return {
     draw(scene,style,t,globalTime) {
       const hash=[scene.id,scene.symbol,scene.topic,scene.delta,scene.changePct,
-        scene.duration,scene.title,JSON.stringify(scene.parts),scene.camera,scene.variant,style.motion,style.palette].join('|');
+        scene.duration,scene.title,awsDisclosure(scene),JSON.stringify(scene.parts),scene.camera,scene.variant,style.motion,style.palette].join('|');
       if(hash!==loaded) {
         active?.dispose();
         active=stage(scene,style,camera);

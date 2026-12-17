@@ -1,4 +1,6 @@
 // Night desk. The staging and all the artwork use a 720 × 1280 drawing board.
+import { awsDisclosure, closeLabel, sparkline } from './figures.js'
+
 const ink = '#090c20', fur = '#20243e', light = '#454a78', paper = '#fff2cf',
   gold = '#ffbd57', coral = '#ff6b68', aqua = '#79f8f2', tau = Math.PI*2
 const {sin,cos,abs,min,max,PI} = Math
@@ -198,7 +200,12 @@ export function createLayer(width,height) {
     shape('M-105 5L-18 -94H19L-98 38Z M-103 55L28 -94H37L-97 60Z','#c7f7ff35')
     if(reflection>0) {
       c.globalAlpha=reflection
-      trace(-117,-10,255,74,positive,4)
+      // Moving screen glints, without inventing price data for the reflections.
+      const x=-126+252*u
+      group(x,0,.42)
+      rect(-10,-120,20,240,color)
+      rect(17,-120,6,240,paper)
+      end()
     }
     end()
     end()
@@ -300,25 +307,6 @@ export function createLayer(width,height) {
     shape('M-42 29C-74 13 -56 -27 -31 -25Q-19 -51 5 -37Q32 -43 43 -16Q65 -3 46 28Q11 58 -42 29Z',fur,ink,8)
     shape('M-51 -4Q-47 -23 -30 -22Q-20 -45 4 -33Q31 -39 39 -15Q23 -29 9 -21Q-13 -31 -25 -12Q-42 -14 -51 -4Z',s===1?aqua:gold)
     line('M-30 -20Q-37 -10 -29 2 M5 -31Q-4 -19 3 -5',ink,5)
-    end()
-  }
-  function trace(x,y,w,h,up,sw=6) {
-    group(x,y)
-    const reveal=step(.045,.55,u)
-    // Reflections are symbolic. Only the handset carries the quoted series.
-    const quoted=(scene.id==='lead'||scene.id==='second')&&scene.history?.length>1
-    const values=quoted?scene.history:(up?[0,2,1,6,5,8]:[8,5,6,1,2,0])
-    const lo=min(...values),hi=max(...values)
-    const points=values.map(v=>hi===lo?.5:(hi-v)/(hi-lo))
-    const last=points.length-1
-    c.beginPath()
-    for(let i=0;i<=Math.ceil(last*reveal);i++){
-      const p=min(last*reveal,i),j=Math.floor(p)
-      const yy=points[j]+((points[j+1]??points[j])-points[j])*(p-j)
-      c.lineTo(p*w/last,h*yy)
-    }
-    paint(null,ink,sw+5)
-    paint(null,color,sw)
     end()
   }
   function cloudTop() {
@@ -529,9 +517,16 @@ export function createLayer(width,height) {
     group(-5,-18)
     subject(.57+.12*pop(.07,.4))
     end()
-    rect(-153,119,294,111,'#0a132cc4',18)
-    for(let i=0;i<10;i++)rect(i*27-133,132,1.5,83,'#81b1d026')
-    trace(-128,138,244,77,positive,8)
+    if(scene.history?.length>1) {
+      rect(-153,112,294,132,'#0a132cec',18)
+      for(let i=0;i<10;i++)rect(i*27-133,157,1.5,74,'#81b1d026')
+      c.fillStyle=paper
+      c.font='800 21px DM'
+      c.fillText(closeLabel(scene.history),-5,136,241)
+      sparkline(c,scene.history,step(.045,.55,u),-123,164,234,59,{
+        line:'#d5e5fa',rise:'#74ffbc',fall:'#ff8278',width:7,radius:9,outline:ink
+      })
+    }
     rect(-60,267,110,8,paper,6)
     group(-485+step(.32,.81,u)*940,0,.42)
     rect(-42,-490,70,980,'#dcffff17');rect(40,-490,17,980,'#dcffff22')
@@ -688,7 +683,7 @@ export function createLayer(width,height) {
     end()
   }
   function headline() {
-    if(scene.topic==='cloud'&&scene.title==='Operating profit') {
+    if(awsDisclosure(scene)&&scene.title==='Operating profit') {
       profit()
     } else {
       const rise=pop(.01,.29)
@@ -739,7 +734,8 @@ export function createLayer(width,height) {
   }
   function draw(shot,look,seconds,globalTime) {
     scene=shot;style=look;t=seconds;time=globalTime??t;u=clamp(seconds/scene.duration)
-    positive=(scene.delta??scene.changePct)>=0;color=positive?'#74ffbc':'#ff8278'
+    const change=scene.delta??scene.changePct
+    positive=change>=0;color=change===0?paper:positive?'#74ffbc':'#ff8278'
     accent=style.palette?.[0]||aqua
     c.setTransform(width/720,0,0,height/1280,0,0)
     c.lineJoin='round';c.lineCap='round'

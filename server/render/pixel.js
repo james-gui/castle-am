@@ -1,5 +1,7 @@
 // Skyline Express. All positions are measured in whole pixels on a 180×320 board.
 // No image files or fonts are needed, including the little station marquees.
+import { awsDisclosure } from './figures.js';
+
 const night = '#100e29',
   plum = '#362246',
   steel = '#514671',
@@ -25,22 +27,43 @@ const wrap = (x, w) => x - w * floor(x / w);
 const seedRandom = (n) => () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
 const glyphs = {
   A: [14, 17, 17, 31, 17, 17, 17],
+  B: [30, 17, 17, 30, 17, 17, 30],
   C: [15, 16, 16, 16, 16, 16, 15],
   D: [30, 17, 17, 17, 17, 17, 30],
   E: [31, 16, 16, 30, 16, 16, 31],
   F: [31, 16, 16, 30, 16, 16, 16],
   G: [15, 16, 16, 23, 17, 17, 15],
+  H: [17, 17, 17, 31, 17, 17, 17],
   I: [31, 4, 4, 4, 4, 4, 31],
   J: [15, 2, 2, 2, 2, 18, 12],
+  K: [17, 18, 20, 24, 20, 18, 17],
   L: [16, 16, 16, 16, 16, 16, 31],
   M: [17, 27, 21, 21, 17, 17, 17],
   N: [17, 25, 25, 21, 19, 19, 17],
   O: [14, 17, 17, 17, 17, 17, 14],
   P: [30, 17, 17, 30, 16, 16, 16],
+  Q: [14, 17, 17, 17, 21, 18, 13],
+  R: [30, 17, 17, 30, 20, 18, 17],
   S: [15, 16, 16, 14, 1, 1, 30],
   T: [31, 4, 4, 4, 4, 4, 4],
+  U: [17, 17, 17, 17, 17, 17, 14],
   V: [17, 17, 17, 17, 17, 10, 4],
+  W: [17, 17, 17, 21, 21, 21, 10],
+  X: [17, 17, 10, 4, 10, 17, 17],
+  Y: [17, 17, 10, 4, 4, 4, 4],
   Z: [31, 1, 2, 4, 8, 16, 31],
+  '.': [0, 0, 0, 0, 0, 6, 6],
+  '-': [0, 0, 0, 31, 0, 0, 0],
+  0: [14, 17, 19, 21, 25, 17, 14],
+  1: [4, 12, 4, 4, 4, 4, 14],
+  2: [14, 17, 1, 2, 4, 8, 31],
+  3: [30, 1, 1, 14, 1, 1, 30],
+  4: [2, 6, 10, 18, 31, 2, 2],
+  5: [31, 16, 16, 30, 1, 1, 30],
+  6: [14, 16, 16, 30, 17, 17, 14],
+  7: [31, 1, 2, 4, 8, 8, 8],
+  8: [14, 17, 17, 14, 17, 17, 14],
+  9: [14, 17, 17, 15, 1, 1, 14],
 };
 const skies = {
   dawn: [
@@ -107,7 +130,8 @@ export function createLayer(width, height) {
     t,
     now,
     accent,
-    good;
+    good,
+    flat;
   let cameraX, cameraY, magnification;
   const begin = (x, y, s = 1, sy = s) => {
     c.save();
@@ -160,7 +184,7 @@ export function createLayer(width, height) {
     block(x, y, 1, 1, snow);
   }
   function sign(x, y, s = 1, col = egg) {
-    const text = scene.symbol || '';
+    const text = (scene.symbol || '').toUpperCase();
     const w = text.length * 6 - 1;
     begin(x - (w * s) / 2, y, s);
     for (let i = 0; i < text.length; i++) {
@@ -670,14 +694,14 @@ export function createLayer(width, height) {
       block(px - 3, 94, 7, 116, night);
       block(px - 1, 98, 3, 105, steel);
       box(px - 6, 90, 13, 23, night);
-      block(px - 3, 93, 7, 12, good ? teal : peach);
+      block(px - 3, 93, 7, 12, flat ? ice : good ? teal : peach);
       for (let k = 0; k < 3; k++) block(px - 3, 94 + 4 * k, 7, 1, egg);
       glow(px, 99, 14, '#9cfff199');
     }
     roof(0);
     pad(x, 193, 82);
     oval(54, 206, 22, 2, night);
-    const react = u > 0.32 ? (good ? 'joy' : 'alert') : 'normal';
+    const react = u > 0.32 && !flat ? (good ? 'joy' : 'alert') : 'normal';
     courier(50 - 31 * (1 - arrival), 207, 1, arrival === 1 ? 'wave' : 'run', react, 1);
     if (u > 0.52) {
       star(65, 129, 2 + 2 * sin(t * 8), good ? yellow : peach);
@@ -830,7 +854,7 @@ export function createLayer(width, height) {
   }
   function deliveryRoom() {
     factory();
-    if (scene.topic === 'cloud' && scene.title === 'Operating profit') profit();
+    if (awsDisclosure(scene) && scene.title === 'Operating profit') profit();
     else power();
   }
   function express() {
@@ -904,7 +928,7 @@ export function createLayer(width, height) {
         coin(x, y, 1.1, i, !good);
       }
       roof(0);
-      courier(90, 222, 2, good ? 'cheer' : 'wave', good ? 'joy' : 'alert', round(sin(t * 4)));
+      courier(90, 222, 2, good ? 'cheer' : 'wave', flat ? 'normal' : good ? 'joy' : 'alert', round(sin(t * 4)));
     } else {
       magnification = 1.24;
       cameraY = 165;
@@ -937,7 +961,9 @@ export function createLayer(width, height) {
     now = globalTime ?? t;
     u = sat(t / scene.duration);
     accent = style.palette?.[0] || mint;
-    good = (scene.delta ?? scene.changePct) >= 0;
+    const change = scene.delta ?? scene.changePct;
+    good = change > 0;
+    flat = change === 0;
     cameraX = 90;
     cameraY = 160;
     magnification = 1;
