@@ -42,6 +42,9 @@ struct MorningPlayback: View {
     .onChange(of: Int(movie.time)) { _, _ in
       if movie.playing { checkpoint(at: movie.time) }
     }
+    .onChange(of: movie.playing) { wasPlaying, isPlaying in
+      if wasPlaying && !isPlaying { checkpoint(at: movie.time) }
+    }
     .onChange(of: phase) { _, state in
       if state != .active {
         movie.pause()

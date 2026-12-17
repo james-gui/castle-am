@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import SwiftUI
 
 final class Surface: UIView {
@@ -86,6 +87,8 @@ private struct VideoActivity: UIViewControllerRepresentable {
   @Published var scrub: Double?
   private var observer: Any?
   private var state: NSKeyValueObservation?
+  private var playbackState: NSKeyValueObservation?
+  private var interruptions: AnyCancellable?
   private var timeout: Task<Void, Never>?
   private var resumed = false
   private var generation = UUID()
@@ -127,6 +130,34 @@ private struct VideoActivity: UIViewControllerRepresentable {
       }
     }
     player.replaceCurrentItem(with: next)
+    // Calls and route changes may pause AVPlayer independently of these controls.
+    // Do not automatically resume a spoken portfolio update on the phone speaker.
+    playbackState = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+      Task { @MainActor in
+        guard let self, self.generation == key, self.playing, !self.preparing,
+          self.player.timeControlStatus == .paused
+        else { return }
+        self.pause()
+      }
+    }
+    let center = NotificationCenter.default
+    let disconnected = center.publisher(for: AVAudioSession.routeChangeNotification)
+      .filter {
+        ($0.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+          == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+      }
+    let interrupted = center.publisher(for: AVAudioSession.interruptionNotification)
+      .filter {
+        ($0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+          == AVAudioSession.InterruptionType.began.rawValue
+      }
+    interruptions = disconnected.merge(with: interrupted)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        guard let self, self.generation == key else { return }
+        self.resumed = false
+        self.pause()
+      }
     observer = player.addPeriodicTimeObserver(
       forInterval: CMTime(seconds: 0.08, preferredTimescale: 600), queue: .main
     ) { [weak self] at in
@@ -165,6 +196,10 @@ private struct VideoActivity: UIViewControllerRepresentable {
     operation = UUID()
     state?.invalidate()
     state = nil
+    playbackState?.invalidate()
+    playbackState = nil
+    interruptions?.cancel()
+    interruptions = nil
     timeout?.cancel()
     if let observer { player.removeTimeObserver(observer) }
     observer = nil
@@ -220,6 +255,7 @@ private struct VideoActivity: UIViewControllerRepresentable {
       pause()
     } else {
       intended = true
+      try? AVAudioSession.sharedInstance().setActive(true)
       player.play()
       playing = true
     }
