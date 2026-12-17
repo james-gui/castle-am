@@ -490,6 +490,30 @@ final class Library: ObservableObject {
 
     func connectFolder(_ folder: PhoneFolder) async {
       guard !importingBrief else { return }
+      selectFolder(folder)
+      await updateFromFolder(select: true)
+    }
+
+    // A failed first sync should be fixable without skipping the morning or
+    // changing the return destination. The retry owns the only provider read.
+    var canRepairVisitFolder: Bool {
+      guard let visit, !visit.preview, visitError != nil, !visitNeedsNewReel,
+        visit.pass?.filmID == nil, options.edition == "personal", dailyFolder != nil
+      else { return false }
+      return personal == nil && !importingBrief && !deliveryPending
+    }
+
+    func repairVisitFolder(_ id: UUID, with folder: PhoneFolder) async {
+      guard visit?.id == id, canRepairVisitFolder else { return }
+      selectFolder(folder)
+      await retryVisit(id)
+    }
+
+    private func selectFolder(_ folder: PhoneFolder) {
+      if folder != dailyFolder {
+        savedStyle = nil
+        LocalStore.standard.removeObject(forKey: "savedPhoneStyle")
+      }
       dailyFolder = folder
       folderCheck = nil
       if personal == nil && options.edition != "personal" {
@@ -498,7 +522,6 @@ final class Library: ObservableObject {
         saveOptions()
       }
       Self.save(folder, "dailyFolder")
-      await updateFromFolder(select: true)
     }
 
     func disconnectFolder() {

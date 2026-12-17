@@ -1,5 +1,8 @@
 import AVFoundation
 import SwiftUI
+#if CASTLE_PHONE
+  import UniformTypeIdentifiers
+#endif
 
 /// A first scroll is one linear viewing. The ordinary ReelPlayer keeps its
 /// transcript jumps, scrubber, share menu, and infinite playlist.
@@ -194,6 +197,9 @@ struct MorningPlayback: View {
           } else {
             Button("Retry") { Task { await library.retryVisit(visit.id) } }.buttonStyle(
               ActionStyle())
+            #if CASTLE_PHONE
+              if library.canRepairVisitFolder { MorningFolderRepair(visitID: visit.id) }
+            #endif
           }
           Button(visit.preview ? "Close preview" : "Skip today") { skip() }.frame(minHeight: 44)
         } else if let job = library.working, job.running {
@@ -325,6 +331,39 @@ private struct MorningLeave: View {
       }
   }
 }
+
+#if CASTLE_PHONE
+  /// Keep the original visit and its return app while the user reauthorizes Files.
+  private struct MorningFolderRepair: View {
+    @EnvironmentObject private var library: Library
+    @State private var picking = false
+    @State private var issue = false
+    let visitID: UUID
+
+    var body: some View {
+      Button {
+        issue = false
+        picking = true
+      } label: {
+        Label("Choose daily folder", systemImage: "folder")
+      }
+      .buttonStyle(ActionStyle(filled: false))
+      .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+        do {
+          let folder = try PhoneFolder.choose(result.get())
+          Task { await library.repairVisitFolder(visitID, with: folder) }
+        } catch CocoaError.userCancelled {} catch {
+          issue = true
+        }
+      }
+      .alert("Couldn’t open that folder", isPresented: $issue) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text("Choose the private folder containing Latest.castlebrief in Files.")
+      }
+    }
+  }
+#endif
 
 private enum MorningOutcome {
   case preview, watched, skipped, unsaved

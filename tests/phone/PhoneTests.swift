@@ -344,7 +344,7 @@ struct PhoneTests {
     try gate.save(MorningWindow(enabled: true, startMinute: 0, endMinute: 1440))
     let first = Library()
     first.activate()
-    await first.connectFolder(link)
+    await first.connectFolder(local)
     try check(first.folderIssue != nil && first.personal == nil, "Folder should start empty")
     guard let key = try gate.claim(), let pass = try gate.start(key) else {
       throw Failure("Couldn't start the daily handoff")
@@ -354,12 +354,21 @@ struct PhoneTests {
     try check(
       first.visitFilm == nil && first.visitError != nil && !first.deliveryPending,
       "Never substitute a historical replay for an unavailable personal brief")
-    try sample.packet().write(to: endpoint, options: .atomic)
     await first.retryVisit(original.id)
+    try check(first.canRepairVisitFolder, "Stalled first update should offer folder access")
+    try sample.packet().write(to: endpoint, options: .atomic)
+    await first.repairVisitFolder(UUID(), with: link)
+    try check(first.dailyFolder == local, "A superseded visit must not replace the folder")
+    await first.repairVisitFolder(original.id, with: link)
     try check(
       first.visitFilm?.id == sample.episode.id && first.visitError == nil
-        && first.folderIssue == nil && !first.deliveryPending,
-      "Retry didn't open the new personal edition")
+        && first.folderIssue == nil && !first.deliveryPending && !first.canRepairVisitFolder
+        && first.visit == original && first.dailyFolder == link,
+      "Repair didn't open the new personal edition for the original app")
+    try check(try gate.pending() == pass, "Repair changed or retired the original pass")
+    await first.repairVisitFolder(original.id, with: local)
+    try check(first.dailyFolder == link, "An active film must reject a late change of folder")
+    print("Retry and folder repair preserve the active app, reel requirement and destination")
     try gate.checkpoint(pass, filmID: sample.episode.id, seconds: 8.125)
     first.options.voice = "michael"
     first.options.length = "quick"
