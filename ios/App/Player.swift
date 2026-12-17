@@ -24,7 +24,24 @@ struct MovieSurface: UIViewRepresentable {
 struct ExportSheet: UIViewControllerRepresentable {
   let item: Episode
   func makeUIViewController(context: Context) -> UIActivityViewController {
-    UIActivityViewController(activityItems: [item.video], applicationActivities: nil)
+    // Give Messages and Files a useful name while keeping the render cache immutable.
+    let fm = FileManager.default
+    let folder = URL.temporaryDirectory.appending(
+      path: "Castle-export-" + UUID().uuidString, directoryHint: .isDirectory)
+    let date = String(item.asOf.filter { $0.isNumber || $0 == "-" }.prefix(10))
+    let file = folder.appending(path: "Castle AM - " + date + " - " + item.style.name + ".mp4")
+    do {
+      try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+      try fm.copyItem(at: item.video, to: file)
+      let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      controller.completionWithItemsHandler = { _, _, _, _ in
+        try? FileManager.default.removeItem(at: folder)
+      }
+      return controller
+    } catch {
+      try? fm.removeItem(at: folder)
+      return UIActivityViewController(activityItems: [item.video], applicationActivities: nil)
+    }
   }
   func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
@@ -207,7 +224,7 @@ struct ReelPlayer: View {
               }.onEnded { _ in movie.release() })
         }.frame(height: 28)
           .accessibilityElement().accessibilityLabel("Seek in reel").accessibilityValue(
-            timeText(movie.current)
+            movie.done ? item.watchTime : timeText(movie.current)
           )
           .accessibilityAdjustableAction {
             movie.seek(movie.current + ($0 == .increment ? 5 : -5), resume: movie.playing)
@@ -222,9 +239,10 @@ struct ReelPlayer: View {
             ).frame(width: 32, height: 42)
           }.accessibilityLabel(
             movie.done ? "Replay reel" : movie.playing ? "Pause reel" : "Play reel")
-          Text(timeText(movie.current) + " / " + item.watchTime).font(
-            .system(size: 13, weight: .medium)
-          ).monospacedDigit().foregroundStyle(Color.labelSoft)
+          Text((movie.done ? item.watchTime : timeText(movie.current)) + " / " + item.watchTime)
+            .font(
+              .system(size: 13, weight: .medium)
+            ).monospacedDigit().foregroundStyle(Color.labelSoft)
           Spacer()
           Button {
             movie.pause()
@@ -267,7 +285,19 @@ struct ReelPlayer: View {
           movie.seek(t, resume: true)
         }.castleSheet()
       }
-      .sheet(isPresented: $export) {
+      .sheet(
+        isPresented: $export,
+        onDismiss: {
+          Task {
+            // Sharing a film back to Castle does not background the host application.
+            if let dir = try? Inbox.folder(), let records = try? Inbox.pending(in: dir),
+              !records.isEmpty
+            {
+              dismiss()
+            }
+          }
+        }
+      ) {
         ExportSheet(item: item).presentationDetents([.medium, .large])
       }
   }

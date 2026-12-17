@@ -52,7 +52,7 @@ struct ReelLibrary: View {
           }
         }.castleSheet()
       }
-      .sheet(item: $export) { ExportSheet(item: $0) }
+      .sheet(item: $export, onDismiss: { Task { await library.drain() } }) { ExportSheet(item: $0) }
       .confirmationDialog(
         "Delete this reel from this Mac and simulator?",
         isPresented: Binding(get: { delete != nil }, set: { if !$0 { delete = nil } }),

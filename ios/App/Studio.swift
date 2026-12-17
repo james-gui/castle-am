@@ -123,7 +123,8 @@ struct Studio: View {
           }
         }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 10)
       }
-    }.sheet(isPresented: $add) { AddReference().castleSheet() }
+    }.task { await library.drain() }
+      .sheet(isPresented: $add) { AddReference().castleSheet() }
       .sheet(item: $library.inspected) { ref in AddReference(existing: ref).castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
       .sheet(isPresented: $voiceOptions) { VoiceSheet().castleSheet() }

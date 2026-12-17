@@ -78,7 +78,12 @@ struct CastleHome: View {
         if url.host == "daily" { Task { await library.openDaily() } }
         if url.host == "studio" { library.page = .studio }
       }
-      .fullScreenCover(item: $library.playback) { item in
+      .fullScreenCover(
+        item: $library.playback,
+        onDismiss: {
+          Task { await library.drain() }
+        }
+      ) { item in
         ReelPlayer(item: item, start: library.seekingChapter)
           .environmentObject(library).preferredColorScheme(.dark).foregroundStyle(.white).tint(
             .white)
