@@ -90,7 +90,7 @@ struct MorningRedirectSettings: View {
                 ? "Swipe along the bottom edge to go back. For automatic return, select an app here or pass its name in Shortcuts."
                 : automatic
                   ? "When your reel ends, you have three seconds to cancel the switch back to \(destination.label)."
-                  : "Tap Back to \(destination.label) whenever you’re ready. You can leave a reel early."
+                  : "Tap \(destination.label) in the player to switch back, even before the reel ends."
             )
           }
           VStack(spacing: 10) {
@@ -285,8 +285,14 @@ struct MorningPlayback: View {
             Heading("Reel unavailable")
             Text(error).font(.subheadline).foregroundStyle(Color.labelSoft)
               .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Button("Retry") { Task { await library.retryVisit(visit.id) } }
-              .buttonStyle(ActionStyle())
+            if library.visitNeedsNewReel {
+              Button(library.connected ? "Create new reel" : "Open Reels") {
+                library.replaceVisitFilm(visit.id)
+              }.buttonStyle(ActionStyle())
+            } else {
+              Button("Retry") { Task { await library.retryVisit(visit.id) } }
+                .buttonStyle(ActionStyle())
+            }
           } else if let job = library.working, job.running {
             Heading(job.phase)
             ProgressView(value: min(1, max(0, job.progress))).tint(Color.mintGreen)
@@ -329,11 +335,13 @@ struct MorningReturn: View {
           .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
       } else if compact {
         Button(action: open) {
-          Label("Back to " + visit.destination.label, systemImage: "arrow.up.right")
+          Label(visit.destination.label, systemImage: "arrow.up.right")
             .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(Color.mintGreen).padding(.horizontal, 10).frame(minHeight: 34)
             .background(Color.mintGreen.opacity(0.10), in: Capsule()).frame(minHeight: 44)
         }.buttonStyle(SoftPress())
+          .accessibilityLabel("Back to " + visit.destination.label)
+          .fixedSize(horizontal: true, vertical: false)
       } else {
         Button(action: open) {
           Label(
@@ -407,7 +415,7 @@ struct MorningFinish: View {
   let visit: MorningVisit
   var body: some View {
     ZStack {
-      Color.black.opacity(0.88)
+      Color.black
       VStack(spacing: 18) {
         Image(systemName: "checkmark.circle").font(.system(size: 35, weight: .medium))
           .foregroundStyle(Color.mintGreen).accessibilityHidden(true)

@@ -50,6 +50,7 @@ final class Library: ObservableObject {
   @Published private(set) var visit: MorningVisit?
   @Published private(set) var visitFilm: Episode?
   @Published private(set) var visitError: String?
+  @Published private(set) var visitNeedsNewReel = false
   @Published private(set) var reminderIssue: String?
   @Published private var delivery: DeliveryRequest?
   var deliveryPending: Bool { delivery != nil }
@@ -438,6 +439,7 @@ final class Library: ObservableObject {
     playRevision = UUID()
     visit = entry
     visitError = nil
+    visitNeedsNewReel = false
     visitJobID = nil
     visitFilm = nil
     ready = nil
@@ -448,8 +450,9 @@ final class Library: ObservableObject {
     await queueDelivery(.firstOpen(entry.id))
   }
   func retryVisit(_ id: UUID) async {
-    guard visit?.id == id, visitFilm == nil, !deliveryPending else { return }
+    guard visit?.id == id, visitFilm == nil, !visitNeedsNewReel, !deliveryPending else { return }
     visitError = nil
+    visitNeedsNewReel = false
     visitJobID = nil
     await queueDelivery(.firstOpen(id))
   }
@@ -458,9 +461,24 @@ final class Library: ObservableObject {
     clearDelivery()
     visitFilm = nil
     visitError = nil
+    visitNeedsNewReel = false
     visit = nil
     visitJobID = nil
     deliveryBlocked = false
+    // A share can arrive while the brief owns the screen. Let any replacing
+    // intent install its route before attempting to present the composer.
+    Task { [weak self] in
+      guard let self, self.active, self.visit == nil, !self.deliveryPending,
+        self.playback == nil, !self.makingReel, !self.deliveryBlocked, self.sheets.isEmpty
+      else { return }
+      await self.drain()
+    }
+  }
+  func replaceVisitFilm(_ id: UUID) {
+    guard visit?.id == id, visitNeedsNewReel else { return }
+    endVisit(id)
+    page = .reels
+    makingReel = connected
   }
   private func queueDelivery(_ request: DeliveryRequest) async {
     if let visit, request != .firstOpen(visit.id) { endVisit(visit.id) }
@@ -532,6 +550,7 @@ final class Library: ObservableObject {
         if let film = preferred, visit.preview || current.replay || !connected || !personalIsSaved {
           await play(film, request: request)
         } else if visit.preview {
+          visitNeedsNewReel = true
           clearDelivery("There’s no reel for this close yet. Create one in Reels and try again.")
         } else if !connected {
           clearDelivery(Companion.offline)
@@ -594,6 +613,9 @@ final class Library: ObservableObject {
     guard job.status == "ready", let id = job.episode,
       let film = films.first(where: { $0.id == id })
     else {
+      // A scheduled claim survives failure and deletion until tomorrow. Retrying
+      // that same job would always return this error.
+      if visitJobID == job.id { visitNeedsNewReel = true }
       clearDelivery(
         job.error
           ?? (job.status == "cancelled"

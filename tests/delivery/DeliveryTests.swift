@@ -524,12 +524,19 @@ extension DeliveryTests {
       check(library.visit == visit && library.visitFilm == nil && library.playback == nil,
             "A \(state) morning job must not start an unrelated film")
       check(!library.deliveryPending && library.visitError != nil && library.banner == nil,
-            "A \(state) morning job needs a retryable handoff error")
+            "A \(state) morning job needs a clear handoff error")
       check(Stub.created.isEmpty, "A \(state) morning job must not trigger another render")
       if state == "failed" {
         check(library.visitError == "Specific render failure", "Report the failed job's explanation")
       }
-      library.endVisit(visit.id)
+      check(library.visitNeedsNewReel, "A terminal morning claim must offer a replacement")
+      let reads = Stub.stateReads
+      await library.retryVisit(visit.id)
+      library.replaceVisitFilm(UUID())
+      check(Stub.stateReads == reads && library.visit == visit, "Ignore retry and stale replacement")
+      library.replaceVisitFilm(visit.id)
+      check(library.visit == nil && library.page == .reels && library.makingReel
+            && Stub.created.isEmpty, "Offer the composer without rerendering by surprise")
       library.deactivate()
     }
   }
@@ -884,7 +891,7 @@ extension DeliveryTests {
           && (try! Inbox.pending(in: folder)).map(\.id) == [item.id],
           "The handoff must preserve the pending inbox item and previous tab")
     library.endVisit(entry.id)
-    await library.drain()
+    await until("automatic inbox import after visit") { !library.references.isEmpty }
     check(library.references.map(\.id) == [item.id] && library.makingReel
           && (try! Inbox.pending(in: folder)).isEmpty, "Process the pending share after returning")
     library.saveOptions(immediate: true) // Cancel the delayed write before resetting the stub.
