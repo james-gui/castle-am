@@ -60,6 +60,7 @@ final class Library: ObservableObject {
   @Published private(set) var visitError: String?
   @Published private(set) var visitNeedsNewReel = false
   @Published private(set) var reminderIssue: String?
+  @Published private(set) var wantsReminder = false
   @Published private var delivery: DeliveryRequest?
   var deliveryPending: Bool { delivery != nil }
   private var sheets = Set<UUID>()
@@ -88,7 +89,15 @@ final class Library: ObservableObject {
 
   init() {
     let defaults = LocalStore.standard
-    options = Self.read("options") ?? Options()
+    let savedOptions: Options = Self.read("options") ?? Options()
+    options = savedOptions
+    #if CASTLE_PHONE
+      // The phone schedule controls only this device’s optional notification.
+      wantsReminder = true
+    #else
+      // Older versions always scheduled an alert alongside an enabled render.
+      wantsReminder = defaults.object(forKey: "notifyForMorning") as? Bool ?? savedOptions.enabled
+    #endif
     references = Self.read("references") ?? []
     activeMix = defaults.bool(forKey: "activeMix")
     #if CASTLE_PHONE
@@ -154,8 +163,8 @@ final class Library: ObservableObject {
   }
   private var pendingMessage: String {
     options.enabled
-      ? "Reminder saved here. The Mac hasn’t confirmed the morning render."
-      : "Reminder off here. Your Mac may still make reels until the change syncs."
+      ? "Schedule saved here. The Mac hasn’t confirmed the morning render."
+      : "Schedule off here. Your Mac may still make reels until the change syncs."
   }
   func saveOptions(immediate: Bool = false) {
     revision += 1
@@ -171,9 +180,13 @@ final class Library: ObservableObject {
       }
     #endif
   }
-  func saveSchedule(_ candidate: Options) async {
+  func saveSchedule(_ candidate: Options, sendReminder: Bool = true) async {
     options = candidate
     reminderIssue = nil
+    #if !CASTLE_PHONE
+      wantsReminder = sendReminder
+      LocalStore.standard.set(sendReminder, forKey: "notifyForMorning")
+    #endif
     #if CASTLE_PHONE
       saveOptions(immediate: true)
     #else
@@ -228,10 +241,10 @@ final class Library: ObservableObject {
     timer = Task {
       if Notifications.deferred != nil { await openReminder() } else { await sync() }
       guard !Task.isCancelled else { return }
-      let candidate = options
-      let issue = await Notifications.reminderIssue(for: candidate)
+      let plan = options.notificationPlan(sendReminder: wantsReminder)
+      let issue = await Notifications.reminderIssue(for: plan)
       guard !Task.isCancelled else { return }
-      if options == candidate { reminderIssue = issue }
+      if plan == options.notificationPlan(sendReminder: wantsReminder) { reminderIssue = issue }
       if !deliveryPending && playback == nil && visit == nil { await drain() }
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(refreshing ? 3 : 18))

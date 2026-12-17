@@ -13,7 +13,11 @@ final class Memory {
 
 @MainActor enum Notifications {
   static var deferred: DeliveryRequest?
-  static func reminderIssue(for options: Options) async -> String? { nil }
+  static var checkedPlan: Options?
+  static func reminderIssue(for options: Options) async -> String? {
+    checkedPlan = options
+    return nil
+  }
 }
 
 /// Suspend a specific transport operation until the test has put the app in
@@ -81,6 +85,7 @@ final class Memory {
     inboxDirectory = nil
     inboxReads = 0
     Notifications.deferred = nil
+    Notifications.checkedPlan = nil
   }
   static func get<T>(_ path: String, body: Data? = nil, timeout: Double = 6) async throws -> T {
     switch path {
@@ -367,6 +372,40 @@ func film(_ id: String) -> Episode {
     await retry.sync()
     precondition(!retry.pendingSync && retry.deliveryError == nil && !Stub.settings.enabled)
     print("serial preference saves, rejected enable/disable and next launch retry passed")
+
+    Stub.reset()
+    let fresh = Library()
+    precondition(!fresh.wantsReminder && !fresh.options.enabled)
+    var early = Options()
+    early.enabled = true
+    early.minute = 5 * 60 + 20
+    let quietPlan = early.notificationPlan(sendReminder: false)
+    precondition(!quietPlan.enabled && quietPlan.minute == early.minute && early.enabled)
+    await fresh.saveSchedule(early, sendReminder: false)
+    precondition(Stub.settings == early && fresh.options == early && !fresh.wantsReminder)
+    let silent = Library()
+    silent.activate()
+    await until("quiet plan on restart") { Notifications.checkedPlan != nil }
+    silent.deactivate()
+    precondition(Notifications.checkedPlan == quietPlan && !silent.wantsReminder)
+    await silent.saveSchedule(early, sendReminder: true)
+    let alerts = Library()
+    precondition(alerts.wantsReminder && alerts.options == early && Stub.settings == early)
+    precondition(alerts.options.notificationPlan(sendReminder: alerts.wantsReminder) == early)
+    await alerts.saveSchedule(early, sendReminder: false)
+    precondition(!Library().wantsReminder && Stub.settings == early)
+    precondition(!off.notificationPlan(sendReminder: true).enabled)
+    // A saved render from an earlier version always had a matching alert.
+    Stub.defaults.removeObject(forKey: "notifyForMorning")
+    let legacy = Library()
+    precondition(legacy.wantsReminder && legacy.options == early)
+
+    Stub.reset()
+    Stub.settings = early
+    let newDevice = Library()
+    await newDevice.sync()
+    precondition(newDevice.options == early && !newDevice.wantsReminder)
+    print("Silent rendering, local opt-in, restart, migration and second-device defaults passed")
   }
   static func editions() async {
     Stub.reset()

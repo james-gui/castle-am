@@ -289,6 +289,13 @@ struct Options: Codable, Equatable {
   var direct = false
   var enabled = false
   var minute = 420
+
+  /// A local alert is optional. Keep the Mac's rendering contract unchanged.
+  func notificationPlan(sendReminder: Bool) -> Self {
+    var plan = self
+    plan.enabled = enabled && sendReminder
+    return plan
+  }
 }
 
 struct Inspiration: Codable, Identifiable {

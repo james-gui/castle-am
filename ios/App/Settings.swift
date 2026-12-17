@@ -272,6 +272,7 @@ struct MorningSheet: View {
   @Environment(\.openURL) private var openURL
   @State private var date = Date()
   @State private var enabled = false
+  @State private var notify = false
   @State private var busy = false
   @State private var denied = false
   @State private var redirect = false
@@ -282,8 +283,18 @@ struct MorningSheet: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
           VStack(spacing: 0) {
-            Toggle("Daily reminder", isOn: $enabled).font(.headline).tint(Color.mintGreen).padding(
-              .vertical, 16)
+            #if CASTLE_PHONE
+              Toggle("Daily reminder", isOn: $enabled).font(.headline).tint(Color.mintGreen)
+                .padding(.vertical, 16)
+            #else
+              Toggle("Prepare on Mac", isOn: $enabled).font(.headline).tint(Color.mintGreen)
+                .padding(.vertical, 16)
+              if enabled {
+                Hairline()
+                Toggle("Daily reminder", isOn: $notify).tint(Color.mintGreen)
+                  .padding(.vertical, 13)
+              }
+            #endif
             Hairline()
             DatePicker("Local time", selection: $date, displayedComponents: .hourAndMinute)
               .datePickerStyle(.compact).padding(.vertical, 14)
@@ -296,7 +307,7 @@ struct MorningSheet: View {
             )
           #else
             SmallNote(
-              "Castle starts making your reel on the Mac ten minutes early. Keep the Mac awake and the companion running. If it wakes late, the reel can finish after your reminder."
+              "Keep your Mac awake with Castle running. Rendering starts ten minutes before this time. For the app switch alone, leave Daily reminder off."
             )
           #endif
           VStack(alignment: .leading, spacing: 10) {
@@ -337,7 +348,7 @@ struct MorningSheet: View {
             Label("Test reminder in 6 seconds", systemImage: "bell.badge")
           }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
           SmallNote(
-            "Tap the alert to play your reel. Preview alerts leave your daily schedule unchanged."
+            "Test sends one notification. It leaves the daily schedule and morning redirect unchanged."
           )
           Button {
             redirect = true
@@ -357,6 +368,7 @@ struct MorningSheet: View {
       }
     }.onAppear {
       enabled = library.options.enabled
+      notify = library.wantsReminder
       date = morningDate(library.options.minute)
     }
   }
@@ -371,15 +383,22 @@ struct MorningSheet: View {
     Task {
       defer { busy = false }
       do {
-        try await Notifications.schedule(candidate, test: test)
+        let plan = candidate.notificationPlan(sendReminder: notify)
+        try await Notifications.schedule(plan, test: test)
         if test {
           library.announce("Preview scheduled. Tap the alert to open your brief.")
           dismiss()
           return
         }
-        await library.saveSchedule(candidate)
+        await library.saveSchedule(candidate, sendReminder: notify)
         guard library.deliveryError == nil else { return }
-        library.announce(candidate.enabled ? "Morning brief scheduled" : "Morning brief turned off")
+        #if CASTLE_PHONE
+          library.announce(candidate.enabled ? "Daily reminder set" : "Daily reminder turned off")
+        #else
+          let confirmation = notify
+            ? "Morning reel and reminder scheduled" : "Morning reel scheduled without an alert"
+          library.announce(candidate.enabled ? confirmation : "Scheduled render turned off")
+        #endif
         dismiss()
       } catch {
         denied = (error as? Companion.Failure)?.code == "denied"

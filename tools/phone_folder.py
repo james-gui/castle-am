@@ -12,8 +12,9 @@ GUIDE = """
 For daily updates, open Run Castle.command and keep the Mac awake with the
 companion running. Restart an older companion once to load this feature.
 In the paired Simulator, choose Settings → Market data → Refresh prices & news,
-select the Massive close, then Settings → Morning brief → Daily reminder.
+select the Massive close, then Settings → Morning brief → Prepare on Mac.
 Choose a time and Save schedule. Rendering starts ten minutes early.
+For a redirect with no alert, leave Daily reminder off.
 Making a personal reel manually also updates the folder.
 On iPhone, choose the same private folder in Castle AM. Sync can take time.
 An optional iPhone preset applies to scheduled personal reels only. Choose
