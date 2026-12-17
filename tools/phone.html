@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="referrer" content="no-referrer" /><title>Castle AM · Phone preview</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f7f7f2;
+      color: #171924;
+      font:
+        16px/1.46 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      margin: 0 auto;
+      padding: 30px 22px 50px;
+      max-width: 492px;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      font-size: 24px;
+      font-weight: 850;
+      letter-spacing: -1.4px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    header b {
+      background: #ffdb4e;
+      font-size: 14px;
+      letter-spacing: -0.4px;
+      transform: rotate(-6deg);
+      border-radius: 5px;
+      padding: 2px 6px;
+    }
+    h1,
+    h2 {
+      margin: 26px 0 8px;
+      line-height: 1.05;
+      font-size: 42px;
+      letter-spacing: -2.1px;
+      font-weight: 850;
+    }
+    h2 {
+      font-size: 24px;
+      letter-spacing: -1px;
+    }
+    p {
+      margin: 10px 0 16px;
+    }
+    p,
+    li {
+      color: #4b4c57;
+    }
+    a,
+    button {
+      font: inherit;
+      border: 0;
+      text-decoration: none;
+      font-weight: 650;
+      display: block;
+      padding: 15px;
+      width: 100%;
+      color: white;
+      background: #161923;
+      border-radius: 16px;
+      text-align: center;
+      cursor: pointer;
+      margin: 10px 0;
+    }
+    a.main {
+      background: #3958de;
+    }
+    a.file {
+      background: white;
+      color: #202330;
+      text-align: left;
+      font-size: 15px;
+      border: 1px solid #e4e4e7;
+    }
+    a span {
+      float: right;
+      color: #777888;
+      font-size: 14px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #dcdce0;
+      margin: 26px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    details {
+      margin: 20px 0;
+      font-size: 15px;
+    }
+    li {
+      margin: 8px 0;
+    }
+    ol {
+      padding-left: 20px;
+    }
+    input {
+      width: 100%;
+      padding: 11px 8px;
+      font:
+        14px ui-monospace,
+        monospace;
+      border: 1px solid #ccc;
+      background: white;
+      border-radius: 8px;
+      display: block;
+    }
+    small {
+      display: block;
+      font-size: 13px;
+      margin-top: 20px;
+      color: #656875;
+    }
+    label {
+      display: block;
+      margin: 14px 0 4px;
+    }
+    #result {
+      font-size: 15px;
+      color: #3d4457;
+    }
+  </style>
+  <header>
+    <svg width="28" height="28" viewBox="0 0 40 40" fill="currentColor">
+      <path d="M3 36V4h9v8h4V4h8v8h4V4h9v32H25v-9a5 5 0 0 0-10 0v9Z" /></svg
+    >Castle<b>AM</b>
+  </header>
+  <h1>Morning drop.</h1>
+  <p>
+    Play a portfolio reel or try the Messages and First Open previews. The sample balances use
+    historical prices from October 2025.
+  </p>
+  <a href="studio" class="main">Open the prototype</a>
+  <a href="watch">Watch full screen</a>
+  <h2>Try a video in Messages</h2>
+  <p>
+    Open a sample, then use Safari’s Share button to save the video. Attach the file from Files to try
+    it in a conversation.
+  </p>
+  <a class="file" href="amazon.mp4">Three stocks <span>0:30 · Amazon</span></a>
+  <a class="file" href="broad.mp4">100 stocks <span>0:39 · Week in review</span></a>
+  <a class="file" href="quick.mp4">Quick cut <span>0:18 · Amazon</span></a>
+  <a class="file" href="tuesday.mp4">Same holdings <span>0:29 · Tuesday</span></a>
+  <hr />
+  <h2>First Open</h2>
+  <p>
+    This session will offer one brief at <b>%%WHEN%%</b>. The button below checks the real gate on this
+    Mac. A second tap should pass through.
+  </p>
+  <button id="check">Test first open</button>
+  <p id="result" role="status"></p>
+  <details>
+    <summary>Optional iPhone setup</summary>
+    <p>
+      A personal Shortcuts trigger can check this Mac when you open Instagram. The trigger is up to you.
+      The preview never installs one.
+    </p>
+    <ol>
+      <li>
+        Keep the Mac awake and connected to this phone’s Wi-Fi. Grant local network access if prompted.
+        Use only one test phone per session.
+      </li>
+      <li>
+        In Shortcuts choose a personal automation for <b>App → Instagram → Is Opened</b>. Choose
+        <b>Run Immediately</b> if available.
+      </li>
+      <li>
+        Add <b>Get Contents of URL</b> with the check URL below. Set the method to <b>POST</b>. A
+        response of <b>PLAY</b> reserves the morning, even if you skip.
+      </li>
+      <li>
+        Add <b>If</b> the result equals <b>PLAY</b>, then <b>Open URLs</b> with the watch URL. Leave
+        Otherwise empty. The preview opens in Safari.
+      </li>
+      <li>
+        Use the iOS back link or the app switcher to return to Instagram. Turn the trigger off after
+        testing. Links expire when this preview stops.
+      </li>
+    </ol>
+    <label for="a">Check URL</label><input id="a" readonly value="%%BASE%%claim" />
+    <label for="b">Watch URL</label><input id="b" readonly value="%%BASE%%watch" />
+    <p>
+      The test button and Shortcuts share the same gate. If you tested already, restart the preview for
+      a new session and copy the new links. Disable the trigger before stopping the server to avoid
+      retries.
+    </p>
+  </details>
+  <small
+    >Local HTTP preview · Fictional holdings only. No account connection. Closing the Mac preview stops
+    access.</small
+  >
+  <script>
+    document.querySelectorAll('input').forEach((x) => x.addEventListener('click', () => x.select()));
+    const gate = document.querySelector('#check'),
+      result = document.querySelector('#result');
+    gate.onclick = async () => {
+      gate.disabled = true;
+      try {
+        const reply = await fetch('claim', { method: 'POST' });
+        if (!reply.ok) throw Error();
+        if ((await reply.text()) === 'PLAY') {
+          location.assign('watch');
+        } else
+          result.textContent =
+            'Pass through. The brief was already claimed or it’s outside the morning window.';
+      } catch {
+        result.textContent = 'The Mac preview is offline. Open Instagram normally.';
+      } finally {
+        gate.disabled = false;
+      }
+    };
+  </script>
+</html>
