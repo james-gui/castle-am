@@ -1,5 +1,19 @@
 # Castle AM walkthrough
 
+[Watch the 90-second demo](Castle-AM-demo.mp4?raw=true) or [download English captions](Castle-AM-demo.srt). This recording uses an iPhone 14 simulator. The walkthrough combines original narration with audio synchronized from the exported reels. Setup and rendering waits are shortened. The notification is the six-second preview.
+
+| Time | What to watch |
+| --- | --- |
+| 0:00 | Portfolio and daily contributions |
+| 0:12 | The 35-second Amazon brief in full |
+| 0:46 | Transcript and the earnings release |
+| 0:53 | Import Pulse from Photos and create a Quick reel |
+| 1:09 | First nine seconds of the personalized cut |
+| 1:18 | Notification handoff |
+| 1:22 | Recall test with a randomized comparison |
+
+## Present it live
+
 Use the included replay for a repeatable presentation. The date is October 31, 2025 and the positions are simulated. Find the 35-second version at the top of **Reels → Replays**. No credentials are required to watch.
 
 1. **Start at the portfolio.** Select the date, then **Amazon earnings**. Look at the one-day gain of $440.89. Ask how one stock could add more than the account gained.
