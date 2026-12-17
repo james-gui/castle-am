@@ -101,6 +101,13 @@ struct MorningPlayback: View {
     #endif
   }
 
+  private var playerHint: String {
+    if visit.preview { return "No app switch" }
+    if visit.inApp { return "Morning reel" }
+    if visit.destination == .previous { return "Finish to return" }
+    return "Then " + visit.destination.label
+  }
+
   private func player(_ film: Episode) -> some View {
     VStack(spacing: 0) {
       HStack(spacing: 9) {
@@ -162,12 +169,8 @@ struct MorningPlayback: View {
           Text(timeText(ceil(max(0, film.duration - movie.time))) + " left")
             .monospacedDigit().foregroundStyle(Color.labelSoft)
           Spacer()
-          Label(
-            visit.inApp
-              ? "Morning reel" : visit.destination == .previous
-                ? "Finish to return" : "Then " + visit.destination.label,
-            systemImage: "lock"
-          ).foregroundStyle(Color.mintGreen)
+          Label(playerHint, systemImage: visit.preview ? "eye" : "lock")
+            .foregroundStyle(Color.mintGreen)
         }.font(.system(size: 14, weight: .medium))
         #if CASTLE_PHONE
           if !film.replay, library.folderIssue != nil, library.dailyFolder != nil {
