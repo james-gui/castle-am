@@ -52,6 +52,8 @@ struct MorningGateTests {
     try playback(root.appendingPathComponent("playback"))
     try replacement(root.appendingPathComponent("replacement"))
     try handoffs(root.appendingPathComponent("handoffs"))
+    try recover(root.appendingPathComponent("recovery"))
+    try recoverResume(root.appendingPathComponent("resume"))
     try boundaries(root.appendingPathComponent("boundaries"))
     try clocks(root.appendingPathComponent("clock"))
     try failures(root.appendingPathComponent("failure"))
@@ -141,6 +143,88 @@ struct MorningGateTests {
     print("Pinned progress, cold resume, late checkpoints, stale players and finish passed")
   }
 
+  static func recover(_ directory: URL) throws {
+    let gate = MorningGate(directory: directory)
+    try gate.save(on)
+    try check(gate.recoverHandoff(at: now, in: la) == nil)
+    for day in 0..<3 {
+      let start = now + Double(day) * 86400
+      let key = try gate.claim(at: start, in: la)!
+      if day == 1 {
+        try check(gate.start(key, at: start + 180, in: la) == nil)
+        try gate.save(MorningWindow())
+        try check(gate.recoverHandoff(at: start + 200, in: la) == nil)
+        try gate.save(on)
+      }
+      if day == 2 {
+        try gate.skipToday(at: start + 1, in: la)
+        try check(gate.recoverHandoff(at: start + 2, in: la) == nil)
+        continue
+      }
+      let now = start + Double(day) * 36000 + 1
+      try check(gate.status(at: now, in: la) == .claimed)
+      let pass = try gate.recoverHandoff(at: now, in: la)!
+      try check(pass.token != key && gate.start(key, at: now, in: la) == nil)
+      try check(gate.recoverHandoff(at: now, in: la) == nil)
+      try check(gate.status(at: now, in: la) == .unfinished)
+      try check(gate.pending(at: now, in: la) == pass)
+      try check(gate.finish(pass, at: now + 1, in: la))
+      try check(gate.recoverHandoff(at: now + 2, in: la) == nil)
+    }
+    print("Manual recovery for lost handoffs without reopening skipped or completed days passed")
+  }
+
+  static func recoverResume(_ directory: URL) throws {
+    let gate = MorningGate(directory: directory)
+    try gate.save(on)
+    for i in 0..<5 {
+      let date = now + Double(i) * 86400
+      let first = try gate.claim(at: date, in: la)!
+      if i == 0 {
+        // The OS didn't foreground Castle at all. A later app can try again.
+        try check(gate.claim(at: date + 119.999, in: la) == nil)
+        let next = try gate.claim(at: date + 120, in: la)!
+        try check(gate.start(first, at: date + 120, in: la) == nil)
+        let player = try gate.start(next, at: date + 121, in: la)!
+        try check(player.filmID == nil && player.seconds == 0)
+        try check(gate.finish(player, at: date + 122, in: la))
+        continue
+      }
+      let a = try gate.start(first, at: date, in: la)!
+      try gate.checkpoint(a, filmID: "first", seconds: 9.25, at: date + 10, in: la)
+      if i == 4 { try check(gate.replaceMissing(a, at: date + 11, in: la)) }
+      let b = try gate.claim(at: date + 12, in: la)!
+      try check(gate.claim(at: date + 131, in: la) == nil)
+      if i == 2 { try check(gate.start(b, at: date + 132, in: la) == nil) }
+      let time = date + (i == 2 ? 134.0 : 16.0)
+      let c: MorningPass
+      if i == 3 {
+        let token = try gate.claim(at: date + 132, in: la)!
+        c = try gate.start(token, at: date + 133, in: la)!
+      } else {
+        try check(gate.recoverHandoff(at: time, in: la) == nil)
+        c = try gate.recoverHandoff(resuming: true, at: time, in: la)!
+      }
+      let later = i == 3 ? date + 134 : time + 1
+      try check(c.token != first && c.token != b)
+      try check(gate.start(b, at: later, in: la) == nil)
+      try check(!gate.finish(a, at: later, in: la))
+      if i == 4 {
+        try check(c.replacing == true && c.seconds == 0 && c.filmID == nil)
+      } else {
+        try check(c.seconds == 9.25 && c.filmID == "first")
+      }
+      let last = try gate.claim(at: later + 1, in: la)!
+      try check(gate.claim(at: later + 2, in: la) == nil)
+      let d = try gate.start(last, at: later + 3, in: la)!
+      try check(d.filmID == c.filmID && d.seconds == c.seconds && d.replacing == c.replacing)
+      try check(gate.finish(d, at: later + 4, in: la))
+      try check(gate.recoverHandoff(resuming: true, at: later + 5, in: la) == nil)
+      try check(gate.claim(at: later + 180, in: la) == nil)
+    }
+    print("Interrupted handoffs recover across consecutive selected apps without losing progress")
+  }
+
   static func handoffs(_ folder: URL) throws {
     let gate = MorningGate(directory: folder)
     try gate.save(on)
@@ -151,7 +235,7 @@ struct MorningGateTests {
       let next = try gate.claim(at: date + 0.001, in: la)!
       switch i {
       case 0:
-        try check(gate.claim(at: date + 180, in: la) == nil)
+        try check(gate.claim(at: date + 119, in: la) == nil)
         try check(gate.start(next, at: date + 180, in: la) == nil)
         try check(gate.start(next, at: date + 30, in: la) == nil)
         try check(gate.pending(at: date + 180, in: la) == first)
@@ -288,7 +372,8 @@ struct MorningGateTests {
     try check(gate.claim(at: jump, in: la) != nil)
     try gate.save(MorningWindow(enabled: true, startMinute: 60, endMinute: 120))
     let repeatHour = date("2026-11-01T08:30:00Z")
-    try check(gate.claim(at: repeatHour, in: la) != nil)
+    let repeated = try gate.claim(at: repeatHour, in: la)!
+    try check(gate.consume(repeated, at: repeatHour + 30, in: la))
     try check(gate.claim(at: repeatHour + 3600, in: la) == nil)
     try gate.save(MorningWindow(enabled: true, startMinute: 0, endMinute: 1440))
     let last = date("2027-01-01T07:59:59Z")

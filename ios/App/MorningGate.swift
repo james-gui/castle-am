@@ -29,8 +29,8 @@ struct MorningPass: Codable, Equatable, Sendable {
   var replacing: Bool? = nil
 }
 
-/// One outstanding foreground request per day or started player. A failed
-/// handoff stays claimed so Shortcuts cannot repeatedly interrupt the user.
+/// Allow one foreground request at a time. If iOS never opens the player,
+/// a future app open can try again once the first request expires.
 struct MorningGate: Sendable {
   enum Status: String, Sendable { case unclaimed, claimed, unfinished, consumed, skipped }
   enum Failure: Error { case invalidWindow, invalidDate, invalidDirectory }
@@ -93,7 +93,8 @@ struct MorningGate: Sendable {
         // A check already in flight at the last start or checkpoint cannot
         // create a second handoff. No fixed delay penalizes a quick return.
         guard let previous = try? JSONDecoder().decode(Claim.self, from: data),
-          previous.started, now > previous.progressDate
+          now > previous.progressDate,
+          previous.started || now.timeIntervalSince(previous.issuedAt) >= Self.lifetime
         else { return nil }
         claim.pass = previous.pass
         claim.updatedAt = previous.updatedAt
@@ -123,6 +124,30 @@ struct MorningGate: Sendable {
       let pass = MorningPass(
         token: id.uuidString, filmID: claim.pass?.filmID, seconds: claim.pass?.seconds ?? 0,
         replacing: claim.pass?.replacing)
+      claim.pass = pass
+      claim.updatedAt = now
+      try store(claim, day)
+      return pass
+    }
+  }
+
+  /// A person who opened Settings can rescue a failed foreground handoff.
+  /// Retire the old nonce without resetting a watched or deliberately skipped day.
+  func recoverHandoff(
+    resuming: Bool = false, at now: Date = Date(), in zone: TimeZone = .current
+  ) throws -> MorningPass? {
+    try transaction {
+      let day = try key(now, zone)
+      guard try settings()?.window.enabled == true, var claim = try openClaim(day),
+        (claim.pass != nil) == resuming, now >= claim.progressDate
+      else { return nil }
+      let nonce = UUID()
+      // A second app may have requested a resume without reaching the foreground.
+      // Retain the position but make the manual player the only active owner.
+      let pass = MorningPass(
+        token: nonce.uuidString, filmID: claim.pass?.filmID, seconds: claim.pass?.seconds ?? 0,
+        replacing: claim.pass?.replacing)
+      claim.nonce = nonce
       claim.pass = pass
       claim.updatedAt = now
       try store(claim, day)

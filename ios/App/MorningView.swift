@@ -137,21 +137,28 @@ struct MorningRedirectSettings: View {
         Image(systemName: "sunrise").foregroundStyle(Color.mintGreen)
         Text("App selection happens in Shortcuts.").font(.subheadline)
       }
-    case .unfinished:
+    case .unfinished, .claimed:
+      if status == .claimed {
+        SmallNote(
+          "If the reel didn’t open, check Open When Run in Shortcuts. You can start here or try opening a selected app again in two minutes."
+        )
+      }
       Button {
-        if let pass = try? MorningGate.device.pending() {
-          let visit = MorningVisit(destination: destination, autoReturn: automatic, pass: pass)
+        do {
+          let pass = try MorningGate.device.recoverHandoff(resuming: status == .unfinished)
+          guard let pass else {
+            refreshStatus()
+            return
+          }
+          let visit = MorningVisit(
+            destination: destination, autoReturn: automatic && status == .unfinished, pass: pass)
           Task { await library.beginVisit(visit) }
-        } else {
-          refreshStatus()
-        }
+        } catch { issue = "Couldn’t open the morning reel. Try again after unlocking your iPhone." }
       } label: {
-        Label("Continue morning reel", systemImage: "play.fill")
+        Label(
+          status == .claimed ? "Watch today’s reel" : "Continue morning reel",
+          systemImage: "play.fill")
       }.buttonStyle(ActionStyle(filled: false))
-    case .claimed:
-      SmallNote(
-        "Shortcuts checked today but Castle didn’t open. Check the action’s Open When Run setting. Use Preview reel to watch now."
-      )
     case .consumed:
       SmallNote("Done for today. Your next redirect is tomorrow.")
     case .skipped:
@@ -238,7 +245,7 @@ private struct MorningSetup: View {
             "Create a blank shortcut and add Castle AM’s Check morning brief action. Leave Open When Run on if shown, then save."
           )
           SmallNote(
-            "For several apps, add Get Current App first. Tap App name and select Current App with the Name property. Leave Castle AM out of your list."
+            "For several apps on iOS 18.2 or later, add Get Current App first. Set App name to Current App and choose Name. On older versions, leave App name blank. Keep Castle AM off the list."
           )
           Button {
             if let url = URL(string: "shortcuts://") {
