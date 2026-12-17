@@ -123,7 +123,12 @@ export function createLayer(w, h) {
       (0.85 + v * 0.15) * (s.camera === 'pull' ? 1.03 - 0.075 * u : 0.995 + 0.055 * u),
     );
     if (s.id === 'news' && s.stat.includes('%')) {
-      const n = parseFloat(s.stat) / 100;
+      const n = clamp((parseFloat(s.stat.replace(/[^0-9.]/g, '')) || 0) / 100);
+      const aws =
+        s.symbol === 'AMZN' &&
+        s.source?.id === 'disclosure-AMZN-2025-10-30' &&
+        s.label.startsWith('AWS');
+      const measure = s.label.split('/').at(-1).trim();
       for (let i = 0; i < 100; i++) {
         let f = clamp((t - 0.2 - i * 0.004) * 3);
         pos(0, 0, (tau * i) / 100);
@@ -134,8 +139,8 @@ export function createLayer(w, h) {
       for (let r = 1; r < 33; r++)
         stroke(arc(0, 0, 60 + r * 0.93), r % 3 ? '#fafafa18' : '#fafafa44', 0.6);
       text(s.symbol, -9, 24, silver, 128, 'DM', -0.8);
-      text('Q3  /  25', 15, 11, accent, 108, 'Mono', 1);
-      text('AMAZON WEB SERVICES', 165, 11, silver, 320, 'Mono', 2);
+      text(aws ? 'Q3  /  25' : s.stat, 15, 11, accent, 108, 'Mono', 1);
+      text(aws ? 'AMAZON WEB SERVICES' : measure, 165, 11, silver, 320, 'Mono', 2);
     } else if (s.parts) {
       const maxval = max(1, ...s.parts.map((v) => abs(v.change)));
       for (let [i, row] of s.parts.entries()) {
@@ -171,8 +176,8 @@ export function createLayer(w, h) {
       }
       fill(arc(0, 0, 42), '#151818');
       stroke(arc(0, 0, 42), accent, 1.7);
-      text('8', -5, 41, silver, 70, 'DM');
-      text('STOCKS', 18, 9, accent, 73, 'Mono', 0.75);
+      text(String(s.stockCount), -5, 41, silver, 70, 'DM');
+      text(s.stockCount === 1 ? 'STOCK' : 'STOCKS', 18, 9, accent, 73, 'Mono', 0.75);
       done();
       plot(s.history, smooth(t * 0.58), 0, 322, 155, col, 0.5 + 0.4 * enter);
     } else {

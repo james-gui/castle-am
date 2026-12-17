@@ -62,7 +62,12 @@ def build_story(snap, prefs, output, plan):
         treatment=prefs["style"]["treatment"],
     )
     for i, (scene, cue) in enumerate(zip(scenes, timings, strict=True)):
-        scene.update(cue, index=i)
+        scene.update(cue, index=i, stockCount=len(snap["holdings"]))
+        stamp = scene.get("source", {}).get("publishedAt", "")
+        if stamp and "T" in stamp:
+            published = datetime.fromisoformat(stamp)
+            if published.tzinfo is not None:
+                scene["marketDate"] = published.astimezone(market.EASTERN).date().isoformat()
     day = datetime.fromisoformat(snap["asOf"])
     return dict(
         title=title,

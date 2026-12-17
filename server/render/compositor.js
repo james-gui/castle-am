@@ -106,7 +106,7 @@ function titles(ctx, story, s, t, style) {
   } else if (s.id === 'news' && s.source) {
     letter(
       ctx,
-      s.source.source + '  ·  ' + s.source.publishedAt.slice(0, 10),
+      s.source.source + '  ·  ' + (s.marketDate || s.source.publishedAt.slice(0, 10)),
       0,
       48,
       13,
@@ -187,7 +187,9 @@ function titles(ctx, story, s, t, style) {
       letter(ctx, r.symbol, x, 699, 11, white, w - 6, 700, 'DM', 'center', 0.025);
       letter(
         ctx,
-        (r.change < 0 ? '−' : r.change > 0 ? '+' : '') + '$' + Math.abs(r.change).toFixed(0),
+        (r.change < 0 ? '−' : r.change > 0 ? '+' : '') +
+          '$' +
+          Math.abs(r.change).toFixed(r.change !== 0 && Math.abs(r.change) < 1 ? 2 : 0),
         x,
         715,
         13,
