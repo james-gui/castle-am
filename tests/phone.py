@@ -58,6 +58,13 @@ try:
 
             shot("join")
             page.locator("a.main").tap()
+            page.locator('[data-act="inbox"]').first.tap()
+            page.locator('[data-act="sample-rush"]').tap()
+            page.locator('[data-act="read-rush"]').tap()
+            page.locator('[data-act="save"]').tap()
+            page.locator('[data-act="play"]').first.wait_for()
+            page.goto(url)
+            page.locator('a[href="studio"]').tap()
             page.locator("#hit").tap()
             page.wait_for_function("audioEl.currentTime>0.10")
             page.goto(url)

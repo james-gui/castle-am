@@ -1,5 +1,11 @@
 # Castle AM • Portfolio reels
 
+## iPhone · Reel inbox
+
+Try the [eight-stock iPhone preview](ios/App/Reels.html) locally or open [CastleAM.xcodeproj](ios/CastleAM.xcodeproj) in Xcode. **Reel inbox** accepts Instagram links with your style choices and videos with on-device motion and color analysis. Start with **On repeat** and compare your remix with the original. [Installation, feasibility and test plan](ios/README.md).
+
+## Original desktop studio
+
 **Open [index.html](index.html) and press Play with sound.** No install, sign-in or API key is required. The portfolios are hypothetical. The closing prices and announcements come from a fixed October 2025 replay. No message is sent and no account is connected.
 
 ![Castle AM showing the sample portfolio, player and chapter controls](preview.jpg)
