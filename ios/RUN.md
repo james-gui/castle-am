@@ -2,6 +2,10 @@
 
 Open full Xcode once, finish setup and install an **iPhone simulator with iOS 17 or later**. Keep the whole repository together. Both launchers build the native SwiftUI app and its share extension for Simulator without an Apple Developer membership or signing team.
 
+## Test the switch
+
+[Watch the one-minute recording](../docs/Before-the-scroll.mp4?raw=true) or follow [Before the first scroll](../docs/MORNING.md). Tap the sunrise on Portfolio. Try **Preview reel** or run **Check morning brief** manually in Apple Shortcuts. The **CastleAMPhone** scheme is for a physical iPhone using a Personal Team. The two launchers below target **CastleAM** on Simulator.
+
 ## Watch the demo with Xcode alone
 
 Double-click [Preview Castle.command](../Preview%20Castle.command) in Finder. The first build may take a minute. Once Xcode and the simulator are installed, the preview works offline. It uses the Python supplied with Xcode and skips all renderer downloads, provider accounts and Mac pairing.
@@ -25,6 +29,12 @@ You can also open [CastleAM.xcodeproj](CastleAM.xcodeproj) in Xcode, select the 
 Keep the Mac awake and Terminal open for new films and scheduled morning briefs. **Control-C** stops the companion started in that window. Opening the launcher again reuses a healthy companion and leaves it running.
 
 For optional online features, open [Save Castle API Key.command](../Save%20Castle%20API%20Key.command) once per provider. The hidden prompt saves the credential to your macOS Keychain. Keep keys out of chat, source files and screenshots. Stop and reopen the companion after replacing a key. [Massive](../server/MARKET.md) supplies **Latest close** after you tap **Refresh prices & news**. [Gemini](../server/INSPIRE.md) analyzes public YouTube references. **Astra direction** can use a signed-in Codex CLI for camera choices. The launcher installs no provider credentials or login items.
+
+## Prepare a quiet morning update
+
+On the paired simulator, choose **Settings → Morning brief → Prepare on Mac**. Leave **Daily reminder** off for a quiet render and tap **Save schedule**. Check the next edition and watch for a warning if the Mac is disconnected. The companion starts ten minutes before the chosen time on an awake Mac. This schedule is separate from the window for app switching.
+
+For [daily iPhone delivery](../docs/MORNING.md#get-a-fresh-personal-reel-each-morning), choose a private folder through [Share iPhone Briefs.command](../Share%20iPhone%20Briefs.command). To transfer just one reel use [Prepare iPhone Brief.command](../Prepare%20iPhone%20Brief.command). These tools handle verified personal closes and keep the pairing token on the Mac.
 
 ## Choose a simulator or run from Terminal
 
