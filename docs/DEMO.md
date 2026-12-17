@@ -4,10 +4,16 @@ Use the included replay for a repeatable presentation. The date is October 31, 2
 
 1. **Start at the portfolio.** Select the date, then **Amazon earnings**. Look at the one-day gain of $440.89. Ask how one stock could add more than the account gained.
 2. **Play the update.** The 35-second replay opens with the whole portfolio. Amazon adds $512.64. Earnings context explains how its cloud business contributes to operating profit. Tesla adds another $197.52, and six holdings give back $269.27.
-3. **Check a number.** Open the transcript, choose Amazon and jump to the relevant line. Open its earnings disclosure. Close the player and tap the one-day gain on Portfolio to inspect every holding’s contribution.
+3. **Check a number.** In the player, tap **Details**. Select **Operating profit** in the transcript to play that line. Reopen **Details** and scroll to **Sources** for the earnings disclosure. Close the player and tap the one-day gain on Portfolio to inspect every holding’s contribution.
 4. **Show personalization.** In **Reels → New reel**, play a voice sample. Set **Visual style** to Ticker tape and tap **Play sample**. The facts stay the same while the visuals change.
-5. **Make it personal.** Tap **Add** under References. Pick a clip you can use from Photos or Files. Inspect the measured style and save it. With the full Mac companion running, tap **Create reel**. Leave the sheet and follow the progress bar.
+5. **Make it personal.** Drag [Pulse](assets/Pulse.mp4), an original seven-second motion study, onto the simulator to add it to Photos. Tap **Add** under References and pick the clip. Inspect the suggested style, name it Pulse and tap **Use in my mix**. Choose **Quick** under **Voice & length**. With the full Mac companion running, tap **Create reel**. Leave the sheet and follow the progress bar.
 6. **Show delivery.** In **Settings → Morning brief**, use **Test reminder in 6 seconds** and tap the banner. A preview opens an existing film. Save an enabled schedule for a new daily film.
+
+## From reference to reel
+
+On the iPhone 14 simulator, Pulse suggested Ticker tape at 0.95× with smooth motion, a mint accent and fades. A fresh Quick render with Heart lasted 25.32 seconds. It combined the other seven holdings into one $71.75 loss and kept the $44,278.65 closing balance. Sampling and timing may vary slightly by device. **Play sample** plays a built-in example of the nearest style. Creating a new reel applies the measured settings.
+
+<img src="assets/reference.png" width="245" alt="Pulse selected in the New reel sheet"> <img src="assets/remix.png" width="245" alt="The resulting Ticker tape reel explaining Amazon's contribution">
 
 ## Going further
 
