@@ -121,6 +121,8 @@ func checkLabels() throws {
     try check(timeText(65.9) == "1:05" && timeText(-2) == "0:00" && timeText(.nan) == "0:00",
               "Elapsed clock formatting")
     try check(dateLabel("2025-10-31T22:00:00Z") == "Oct 31, 2025" &&
+              dateLabel("2025-11-01T00:05:00Z") == "Oct 31, 2025" &&
+              dateLabel("2025-11-01T00:05:00.123Z") == "Oct 31, 2025" &&
               dateLabel("2025-10-31", year: false) == "Oct 31", "Trading day and publication labels")
 }
 

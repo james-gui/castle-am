@@ -93,7 +93,7 @@ enum Measure {
         return try result.withLock { try $0.get() }
     }
 
-    private static func readMovie(at url: URL) async throws -> Sample {
+    static func readMovie(at url: URL) async throws -> Sample {
         try checkFile(url, failure: .invalid)
         let asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue

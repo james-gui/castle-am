@@ -264,7 +264,7 @@ struct Inspiration: Codable, Identifiable {
   var failed = false
   var provider: String {
     if let link { return Reference.platform(link) }
-    return source == "image" ? "Still" : "Video"
+    return source == "image" || source == "adjustedImage" ? "Still" : "Video"
   }
 }
 
@@ -327,7 +327,22 @@ func percent(_ number: Double, plus: Bool = true) -> String {
     + (number != 0 && abs(number) < 0.005 ? "<0.01%" : String(format: "%.2f%%", abs(number)))
 }
 func dateLabel(_ str: String, year: Bool = true) -> String {
-  let parts = str.prefix(10).split(separator: "-")
+  // Earnings, filing and market days are quoted in the exchange's time zone.
+  var day = str
+  if str.contains("T") {
+    let iso = ISO8601DateFormatter()
+    var date = iso.date(from: str)
+    if date == nil {
+      iso.formatOptions.insert(.withFractionalSeconds)
+      date = iso.date(from: str)
+    }
+    if let date, let zone = TimeZone(identifier: "America/New_York") {
+      iso.timeZone = zone
+      iso.formatOptions = [.withFullDate]
+      day = iso.string(from: date)
+    }
+  }
+  let parts = day.prefix(10).split(separator: "-")
   guard parts.count == 3, let m = Int(parts[1]), (1...12).contains(m), let d = Int(parts[2]) else {
     return str
   }

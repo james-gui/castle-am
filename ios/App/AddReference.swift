@@ -35,7 +35,8 @@ struct AddReference: View {
   @State private var draft: Inspiration?
   @State private var open = false
   @State private var deleting = false
-  @State private var edited = false
+  @State private var preview: UIImage?
+  @State private var editingStyle = false
   @State private var manual: SharedLook?
   @FocusState private var editing: Bool
   let existing: Inspiration?
@@ -89,9 +90,22 @@ struct AddReference: View {
         }.padding(.horizontal, 20).padding(.bottom, 28).padding(.top, 10)
       }.scrollDismissesKeyboard(.interactively)
     }.interactiveDismissDisabled(busy)
+      .sheet(isPresented: $editingStyle) {
+        if let item = draft {
+          AdjustLook(style: item.style) { result in
+            guard result != item.style else { return }
+            draft?.source = item.provider == "Still" ? "adjustedImage" : "adjusted"
+            draft?.style = result
+            draft?.summary = result.description
+          }.castleSheet()
+        }
+      }
       .fileImporter(isPresented: $files, allowedContentTypes: [.movie, .image]) { result in
         switch result {
-        case .failure: message = "Couldn’t read that file. Try a local video or photo."
+        case .failure(let error):
+          if (error as? CocoaError)?.code != .userCancelled {
+            message = "Couldn’t read that file. Try a local video or photo."
+          }
         case .success(let url):
           Task {
             let access = url.startAccessingSecurityScopedResource()
@@ -194,7 +208,7 @@ struct AddReference: View {
               manual = look
               draft = item
               name = item.name
-              edited = true
+              preview = nil
               message = ""
               editing = false
             }
@@ -249,9 +263,15 @@ struct AddReference: View {
   @ViewBuilder func profile(_ item: Inspiration) -> some View {
     VStack(alignment: .leading, spacing: 13) {
       HStack(spacing: 15) {
-        Cover(item: Episode.included.first { $0.style.look == item.style.look }).frame(
-          width: 85, height: 90
-        ).clipShape(.rect(cornerRadius: 15))
+        if let preview {
+          Image(uiImage: preview).resizable().scaledToFill()
+            .frame(width: 85, height: 106).clipShape(.rect(cornerRadius: 15))
+            .accessibilityLabel("Original reference")
+        } else {
+          Cover(item: Episode.included.first { $0.style.look == item.style.look }).frame(
+            width: 85, height: 90
+          ).clipShape(.rect(cornerRadius: 15))
+        }
         VStack(alignment: .leading, spacing: 6) {
           Overline(method(item)).foregroundStyle(Color.mintGreen)
           Heading(item.style.name)
@@ -269,6 +289,17 @@ struct AddReference: View {
         Spacer(minLength: 1)
       }
       SmallNote(item.summary)
+      Button {
+        editing = false
+        editingStyle = true
+      } label: {
+        HStack {
+          Label("Adjust the look", systemImage: "slider.horizontal.3").font(
+            .system(size: 15, weight: .medium))
+          Spacer()
+          Image(systemName: "chevron.right").font(.caption.weight(.bold))
+        }.foregroundStyle(Color.mintGreen).frame(minHeight: 38).contentShape(Rectangle())
+      }.buttonStyle(SoftPress())
       TextField("Reference name", text: $name).font(.body).padding(14).tile(14)
         .submitLabel(.done).onChange(of: name) { _, txt in
           if txt.count > 56 { name = String(txt.prefix(56)) }
@@ -287,6 +318,7 @@ struct AddReference: View {
       if existing == nil && item.link == nil {
         Button("Choose another file") {
           draft = nil
+          preview = nil
           name = ""
           message = ""
         }.foregroundStyle(Color.mintGreen).frame(maxWidth: .infinity, minHeight: 38)
@@ -296,6 +328,7 @@ struct AddReference: View {
   func method(_ item: Inspiration) -> String {
     switch item.source {
     case "manual": "Chosen by you"
+    case "adjusted", "adjustedImage": "Edited by you"
     case "local": "Local video"
     case "image": "Local still"
     case "gemini": "Gemini analysis"
@@ -311,6 +344,7 @@ struct AddReference: View {
         var item = try await library.analyze(url)
         item.id = existing?.id ?? item.id
         draft = item
+        preview = nil
         name = item.name
         manual = nil
       } catch {
@@ -333,14 +367,16 @@ struct AddReference: View {
     message = ""
     defer { progress = "" }
     do {
-      let stats: ClipStats
+      let sample: Measure.Sample
       if still {
-        stats = try await Task.detached(priority: .userInitiated) { try Measure.image(at: url) }
-          .value
+        sample = try await Task.detached(priority: .userInitiated) {
+          try Measure.sampleImage(at: url)
+        }.value
       } else {
-        stats = try await Measure.movieAsync(at: url)
+        sample = try await Measure.readMovie(at: url)
       }
-      let look = ReelStyle(measurement: stats)
+      preview = UIImage(cgImage: sample.preview)
+      let look = ReelStyle(measurement: sample.stats)
       let label =
         address == nil ? (still ? "Still" : "Video") + " · " + look.name : source + " reference"
       name = label
@@ -352,5 +388,73 @@ struct AddReference: View {
           ? "Palette and detail measured on this device. Motion uses the preset."
           : look.description, style: look)
     } catch { report(error) }
+  }
+}
+private struct AdjustLook: View {
+  @Environment(\.dismiss) private var dismiss
+  @State var style: ReelStyle
+  var use: (ReelStyle) -> Void
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("Adjust the look")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          Cover(item: Episode.included.first { $0.style.look == style.look }).frame(height: 152)
+            .clipShape(.rect(cornerRadius: 17))
+          Menu {
+            ForEach(SharedLook.allCases, id: \.rawValue) { look in
+              Button(look.title) {
+                var candidate = ReelStyle.preset(look)
+                candidate.palette[0] = style.palette[0]
+                candidate.pace = style.pace
+                style = candidate
+              }
+            }
+          } label: {
+            HStack {
+              Text("Animation")
+              Spacer()
+              Text(style.name).foregroundStyle(Color.mintGreen)
+              Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }.padding(15).tile(16).font(.system(size: 16, weight: .medium))
+          }
+          HStack {
+            Text("Narration pace")
+            Spacer()
+            Text(String(format: "%.2f×", style.pace)).monospacedDigit().foregroundStyle(
+              Color.mintGreen)
+          }
+          Slider(
+            value: Binding(get: { style.pace }, set: { style.pace = ($0 * 100).rounded() / 100 }),
+            in: 0.9...1.15, step: 0.01
+          )
+          .accessibilityLabel("Narration pace")
+          Text("Motion")
+          Picker("Motion", selection: $style.motion) {
+            Text("Smooth").tag("smooth")
+            Text("Spring").tag("spring")
+            Text("Snap").tag("snap")
+          }.pickerStyle(.segmented)
+          Text("Transitions")
+          Picker("Transitions", selection: $style.cut) {
+            Text("Fade").tag("dissolve")
+            Text("Wipe").tag("wipe")
+            Text("Cut").tag("hard")
+          }.pickerStyle(.segmented)
+          Toggle(
+            "Animated captions",
+            isOn: Binding(
+              get: { style.type == "kinetic" }, set: { style.type = $0 ? "kinetic" : "steady" })
+          ).tint(.mintGreen)
+          SmallNote(
+            "Change the animation without changing the facts. Castle keeps the accent color from this reference."
+          )
+        }.padding(20)
+      }
+      Button("Apply changes") {
+        use(style)
+        dismiss()
+      }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.bottom, 12)
+    }
   }
 }
