@@ -25,7 +25,12 @@ enum Companion {
   static let directory = URL.applicationSupportDirectory.appending(
     path: "Castle", directoryHint: .isDirectory)
   static let tokenFile = directory.appending(path: "token")
-  #if targetEnvironment(simulator)
+  #if CASTLE_PHONE
+    static let offline =
+      "Open Market data to import a brief from your Mac. Saved briefs play offline."
+    static let previewNote =
+      "Preview the built-in styles here. Make custom reels on Mac, then import your chosen brief."
+  #elseif targetEnvironment(simulator)
     static let offline =
       "Open Run Castle.command on your Mac to reconnect. Saved reels still play offline."
     static let previewNote =
@@ -46,7 +51,7 @@ enum Companion {
   }()
   static func request(_ route: String, body: Data? = nil, timeout: Double = 6) throws -> URLRequest
   {
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) && !CASTLE_PHONE
       guard
         let token = try? String(contentsOf: tokenFile, encoding: .utf8).trimmingCharacters(
           in: .whitespacesAndNewlines),

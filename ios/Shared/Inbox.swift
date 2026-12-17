@@ -136,12 +136,16 @@ enum Inbox {
         }
     }
     static func folder() throws -> URL {
+        #if CASTLE_PHONE
+        throw Failure.missingGroup
+        #else
         guard let id = Bundle.main.object(forInfoDictionaryKey: "InboxGroup") as? String,
               let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
         else { throw Failure.missingGroup }
         let url = root.appendingPathComponent("Inbox", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+        #endif
     }
     static func write(_ item: Reference, to folder: URL) throws {
         let url = folder.appendingPathComponent(item.id + ".json")

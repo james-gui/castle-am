@@ -1,0 +1,248 @@
+import AVFoundation
+import CryptoKit
+import Foundation
+
+private struct Failure: Error, CustomStringConvertible {
+  let description: String
+  init(_ description: String) { self.description = description }
+}
+
+private func check(_ value: @autoclosure () throws -> Bool, _ message: String) throws {
+  if try !value() { throw Failure(message) }
+}
+
+private struct Fixture {
+  var market: Market
+  var episode: Episode
+  var cover: Data
+  var video: Data
+
+  init(_ folder: URL) throws {
+    market = Market.sample
+    market.provider = "Massive"
+    market.priceSource = "https://massive.com/docs/rest/stocks/aggregates/custom-bars"
+    market.notice = ""
+    market.fetchedAt = "2025-10-31T21:20:00Z"
+    let json = try Data(contentsOf: folder.appending(path: "episode.json"))
+    episode = try JSONDecoder().decode(Episode.self, from: json)
+    episode.provider = market.provider
+    episode.id = "0123456789abcdef0123456789abcdef"
+    episode.createdAt = "2025-10-31T21:25:00Z"
+    // Match the exporter. Retain only cited reports, with no provider summary.
+    for i in episode.chapters.indices {
+      guard var article = episode.chapters[i].source else { continue }
+      article.summary = ""
+      article.id = SHA256.hash(data: Data(article.url.utf8)).prefix(12)
+        .map { String(format: "%02x", $0) }.joined()
+      episode.chapters[i].source = article
+    }
+    market.news = episode.sources
+    cover = try Data(contentsOf: folder.appending(path: "cover.jpg"))
+    video = try Data(contentsOf: folder.appending(path: "film.mp4"))
+    try check(market.hasDailyCloses, "Missing exchange calendar or fixture dates")
+  }
+
+  func packet(replacing fields: [String: Any] = [:]) throws -> Data {
+    let encoder = JSONEncoder()
+    var data: [String: Any] = [
+      "version": 1, "market": try encoder.encode(market), "episode": try encoder.encode(episode),
+      "cover": cover, "video": video,
+    ]
+    data.merge(fields) { _, replacement in replacement }
+    return try PropertyListSerialization.data(fromPropertyList: data, format: .binary, options: 0)
+  }
+
+  func verify(_ edition: PhoneEdition?, in root: URL) throws {
+    guard let edition else { throw Failure("Cached edition disappeared") }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    try check(encoder.encode(market) == encoder.encode(edition.market), "Market changed")
+    try check(encoder.encode(episode) == encoder.encode(edition.episode), "Episode changed")
+    let saved = root.appending(path: episode.id)
+    try check(Data(contentsOf: saved.appending(path: "cover.jpg")) == cover, "Cover changed")
+    try check(Data(contentsOf: saved.appending(path: "film.mp4")) == video, "Movie changed")
+  }
+}
+
+// Mark only the replay's audio track box as unused. This preserves the exact
+// outer MP4 layout, stream offsets and full video expected by the importer.
+private func withoutAudio(_ original: URL, into url: URL) async throws -> Data {
+  var bytes = try Data(contentsOf: original)
+  guard let handler = bytes.range(of: Data("soun".utf8)),
+    let audio = bytes.range(of: Data("trak".utf8), options: .backwards, in: 0..<handler.lowerBound)
+  else { throw Failure("Missing fixture audio track") }
+  bytes.replaceSubrange(audio, with: "free".utf8)
+  try bytes.write(to: url)
+  let movie = AVURLAsset(url: original)
+  let output = AVURLAsset(url: url)
+  guard try await output.load(.isPlayable),
+    try await output.loadTracks(withMediaType: .audio).isEmpty,
+    try await output.loadTracks(withMediaType: .video).count == 1,
+    abs(try await output.load(.duration).seconds - movie.load(.duration).seconds) < 0.25
+  else { throw Failure("Expected a complete, silent video") }
+  return bytes
+}
+
+@main
+struct PhoneTests {
+  static func main() async {
+    do { try await run() } catch {
+      FileHandle.standardError.write(Data("Phone edition tests failed: \(error)\n".utf8))
+      exit(1)
+    }
+  }
+
+  static func run() async throws {
+    let fm = FileManager.default
+    let scratch = fm.temporaryDirectory.appending(
+      path: UUID().uuidString, directoryHint: .isDirectory)
+    try fm.createDirectory(at: scratch, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: scratch) }
+    let root = scratch.appending(path: "PhoneBriefs", directoryHint: .isDirectory)
+    // NSURL caches resource values, including size. Use a distinct URL for
+    // each import so changing file sizes cannot mask content validation.
+    func source() -> URL { scratch.appending(path: UUID().uuidString + ".castlebrief") }
+    let folder = Bundle.main.bundleURL.appending(path: "Reels/morning")
+    let good = try Fixture(folder)
+    try check(PhoneEdition.load(in: root) == nil, "Expected an empty test container")
+
+    func install(_ fixture: Fixture, cachedSize: Bool = false) async throws {
+      let incoming = source()
+      if cachedSize {
+        try Data([0]).write(to: incoming)
+        _ = try incoming.resourceValues(forKeys: [.fileSizeKey])
+      }
+      try fixture.packet().write(to: incoming, options: .atomic)
+      let installed = try await PhoneEdition.install(from: incoming, in: root)
+      try fm.removeItem(at: incoming)
+      try fixture.verify(installed, in: root)
+      try fixture.verify(PhoneEdition.load(in: root), in: root)
+    }
+    try await install(good)
+    try await install(good, cachedSize: true)
+    print("Offline binary import, repeat import and cached relaunch passed")
+
+    var failures = [String]()
+    var checks = 0
+    func reject(_ name: String, _ packet: Data, reason: PhoneEdition.Issue? = nil) async throws {
+      let incoming = source()
+      defer { try? fm.removeItem(at: incoming) }
+      try packet.write(to: incoming, options: .atomic)
+      checks += 1
+      do {
+        _ = try await PhoneEdition.install(from: incoming, in: root)
+      } catch {
+        if let reason {
+          try check(error as? PhoneEdition.Issue == reason, "\(name) rejected for the wrong reason")
+        }
+        try good.verify(PhoneEdition.load(in: root), in: root)
+        let contents = try fm.contentsOfDirectory(atPath: root.path)
+        try check(Set(contents) == [good.episode.id, "current.json"], "\(name) left staged files")
+        return
+      }
+      failures.append(name)
+      try fm.removeItem(at: root)
+      try await install(good)
+    }
+
+    // Use a fresh ID for invalid imports. Existing-ID conflict handling must
+    // not accidentally mask a missing packet, ledger, URL or media check.
+    var probe = good
+    probe.episode.id = "fedcba9876543210fedcba9876543210"
+    try await reject("broken property list", Data("bplist00".utf8))
+    try await reject("version", probe.packet(replacing: ["version": 2]))
+    try await reject("market JSON", probe.packet(replacing: ["market": Data("[]".utf8)]))
+    try await reject("episode JSON", probe.packet(replacing: ["episode": Data([0])]))
+    guard let cited = probe.episode.chapters.firstIndex(where: { $0.source != nil }),
+      let last = probe.episode.chapters.lastIndex(where: { $0.source != nil })
+    else { throw Failure("Missing fixture citations") }
+    let cases: [(String, (inout Fixture) -> Void)] = [
+      ("wrong provider", { $0.market.provider = "Historical replay" }),
+      ("replay film", { $0.episode.provider = "Historical replay" }),
+      ("stale close", { $0.market.stale = true }),
+      ("wrong market date", { $0.episode.asOf = "2025-10-30" }),
+      ("wrong film lead", { $0.episode.lead = "MSFT" }),
+      ("wrong film total", { $0.episode.total += 10 }),
+      ("wrong film change", { $0.episode.change *= -1 }),
+      ("wrong holding value", { $0.market.holdings[0].value += 5 }),
+      ("wrong holding move", { $0.market.holdings[0].change += 10 }),
+      ("wrong holding weight", { $0.market.holdings[0].weight += 2 }),
+      ("wrong shares", { $0.market.holdings[0].shares += 1 }),
+      ("duplicate position", { $0.market.holdings[0] = $0.market.holdings[1] }),
+      ("portfolio vector length", { $0.market.history.removeFirst() }),
+      ("holding vector length", { $0.market.holdings[0].history.removeFirst() }),
+      ("incorrect last close", { $0.market.holdings[0].history[$0.market.dates.count - 1] += 1 }),
+      ("inconsistent historical total", { $0.market.history[0] += 100 }),
+      ("misordered dates", { $0.market.dates.swapAt(0, 1) }),
+      ("invalid date", { $0.market.dates[0] = "2024-02-31" }),
+      (
+        "nonadjacent daily close",
+        {
+          $0.market.dates.remove(at: $0.market.dates.count - 3)
+          $0.market.dates[$0.market.dates.count - 2] = "2025-10-29"
+          $0.market.previousDate = "2025-10-29"
+          $0.market.history.remove(at: $0.market.history.count - 3)
+          for i in $0.market.holdings.indices {
+            $0.market.holdings[i].history.remove(at: $0.market.dates.count - 2)
+          }
+        }
+      ),
+      ("unsafe identifier", { $0.episode.id = "../outside" }),
+      ("non-hex identifier", { $0.episode.id = String(repeating: "g", count: 32) }),
+      ("overlapping narration", { $0.episode.chapters[1].at = 0 }),
+      ("broken article URL", { $0.market.news[0].url = "https:///missing-host" }),
+      ("unsafe article URL", { $0.market.news[0].url = "javascript:void(0)" }),
+      ("local article host", { $0.market.news[0].url = "https://host.local/story" }),
+      ("URL with credentials", { $0.market.news[0].url = "https://name@example.invalid/story" }),
+      ("chapter link", { $0.episode.chapters[cited].source?.url = "file:///invalid" }),
+      ("second citation link", { $0.episode.chapters[last].source?.url = "data:,invalid" }),
+      ("invalid cover", { $0.cover = Data([0xff, 0xd8, 0xff, 0x00]) }),
+      ("truncated cover", { $0.cover = $0.cover.prefix($0.cover.count / 2) }),
+      ("broken video", { $0.video = Data([0, 1, 2, 3]) }),
+      ("truncated video", { $0.video = $0.video.prefix($0.video.count / 2) }),
+    ]
+    for (name, mutate) in cases {
+      var bad = probe
+      mutate(&bad)
+      try await reject(name, bad.packet())
+    }
+    let silent = try await withoutAudio(
+      folder.appending(path: "film.mp4"), into: scratch.appending(path: "silent.mp4"))
+    try await reject("missing audio", probe.packet(replacing: ["video": silent]), reason: .media)
+    var different = good.cover
+    different.insert(contentsOf: [0xff, 0xfe, 0, 3, 65], at: 2)  // A valid JPEG comment.
+    try await reject(
+      "same ID, different cover", good.packet(replacing: ["cover": different]), reason: .conflict)
+
+    // Python prices a position in decimal cents, then differences the two
+    // saved values. On 24 shares, opposite $0.0002 moves change neither
+    // position in cents, but the unrounded delta differs by almost a cent.
+    var asset = probe.market.holdings[0]
+    asset.price += 0.0002
+    asset.previousPrice -= 0.0002
+    asset.history[asset.history.count - 1] = asset.price
+    asset.history[asset.history.count - 2] = asset.previousPrice
+    let percent = (asset.price - asset.previousPrice) * 100 / asset.previousPrice
+    asset.changePct = (percent * 1_000_000).rounded() / 1_000_000
+    probe.market.holdings[0] = asset
+    probe.episode.change = probe.market.total - probe.market.previousTotal
+    try await install(probe)
+    do {
+      try PhoneEdition.remove(good.episode, in: root)
+      throw Failure("An old episode removed the new close")
+    } catch PhoneEdition.Issue.invalid {}
+    try probe.verify(PhoneEdition.load(in: root), in: root)
+    try PhoneEdition.remove(probe.episode, in: root)
+    try check(PhoneEdition.load(in: root) == nil, "Removed edition still surfaced")
+    try await install(probe)
+    let saved = root.appending(path: probe.episode.id)
+    try fm.removeItem(at: saved.appending(path: "film.mp4"))
+    try check(PhoneEdition.load(in: root) == nil, "Missing cached movie still surfaced")
+    try await install(good)
+    try Data([0]).write(to: root.appending(path: "current.json"), options: .atomic)
+    try check(PhoneEdition.load(in: root) == nil, "Corrupt cached metadata still surfaced")
+    print("Valid replacement, currency rounding, removal, missing movie and corrupt index passed")
+    try check(failures.isEmpty, "Unexpectedly accepted \(failures.joined(separator: ", "))")
+    print("\(checks) invalid imports rejected with previous media and metadata intact")
+  }
+}

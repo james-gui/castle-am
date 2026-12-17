@@ -157,12 +157,15 @@ struct MorningGate: Sendable {
   }
 
   @discardableResult
-  func finish(_ pass: MorningPass, at now: Date = Date(), in zone: TimeZone = .current) throws -> Bool {
+  func finish(_ pass: MorningPass, at now: Date = Date(), in zone: TimeZone = .current) throws
+    -> Bool
+  {
     try close(pass, as: .consumed, at: now, in: zone)
   }
 
   @discardableResult
-  func skip(_ pass: MorningPass, at now: Date = Date(), in zone: TimeZone = .current) throws -> Bool {
+  func skip(_ pass: MorningPass, at now: Date = Date(), in zone: TimeZone = .current) throws -> Bool
+  {
     try close(pass, as: .skipped, at: now, in: zone)
   }
 
@@ -191,7 +194,8 @@ struct MorningGate: Sendable {
       let day = try key(now, zone)
       if let status = try closed(day) { return status }
       guard let data = try read(file(day, .claimed)) else { return .unclaimed }
-      return (try? JSONDecoder().decode(Claim.self, from: data))?.pass == nil ? .claimed : .unfinished
+      return (try? JSONDecoder().decode(Claim.self, from: data))?.pass == nil
+        ? .claimed : .unfinished
     }
   }
 
@@ -248,7 +252,8 @@ struct MorningGate: Sendable {
     return try Self.lock.withLock {
       var error: NSError?
       var result: Result<T, Error>?
-      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: directory, error: &error) { _ in
+      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: directory, error: &error) {
+        _ in
         result = Result { try body() }
       }
       if let error { throw error }
@@ -264,8 +269,7 @@ struct MorningGate: Sendable {
 
   private func read(_ url: URL) throws -> Data? {
     guard url.isFileURL else { throw Failure.invalidDirectory }
-    do { return try Data(contentsOf: url) }
-    catch CocoaError.fileReadNoSuchFile { return nil }
+    do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
   }
 
   // Create-only writes also exclude a second process racing to register the same action.

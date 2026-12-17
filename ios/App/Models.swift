@@ -126,8 +126,12 @@ struct Episode: Codable, Identifiable {
   var watchTime: String { timeText(duration.rounded(.up)) }
   var localFolder: URL {
     if let url = bundledFolder { return url }
-    return URL.cachesDirectory.appending(path: "editions", directoryHint: .isDirectory).appending(
-      path: id, directoryHint: .isDirectory)
+    #if CASTLE_PHONE
+      return PhoneEdition.directory.appending(path: id, directoryHint: .isDirectory)
+    #else
+      return URL.cachesDirectory.appending(path: "editions", directoryHint: .isDirectory).appending(
+        path: id, directoryHint: .isDirectory)
+    #endif
   }
   var bundledFolder: URL? {
     guard let folder = Bundle.main.resourceURL?.appending(path: "Reels/" + id),

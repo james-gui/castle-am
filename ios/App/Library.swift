@@ -24,6 +24,9 @@ final class Library: ObservableObject {
     private typealias LocalStore = UserDefaults
     private static func sharedInbox() throws -> URL { try Inbox.folder() }
   #endif
+  #if CASTLE_PHONE
+    @Published private(set) var importingBrief = false
+  #endif
   @Published var page: SectionID = .portfolio
   @Published var makingReel = false
   @Published var personal: Market?
@@ -83,9 +86,16 @@ final class Library: ObservableObject {
     options = Self.read("options") ?? Options()
     references = Self.read("references") ?? []
     activeMix = defaults.bool(forKey: "activeMix")
-    if let saved: Market = Self.read("market"), saved.hasDailyCloses { personal = saved }
-    films = Self.read("films") ?? []
-    morningJob = Self.read("morningJob")
+    #if CASTLE_PHONE
+      if let edition = PhoneEdition.load() {
+        personal = edition.market
+        films = [edition.episode]
+      }
+    #else
+      if let saved: Market = Self.read("market"), saved.hasDailyCloses { personal = saved }
+      films = Self.read("films") ?? []
+      morningJob = Self.read("morningJob")
+    #endif
     usePrivacy = defaults.bool(forKey: "privacy")
     if defaults.bool(forKey: "schedulePending") { deliveryError = pendingMessage }
     lastID = defaults.string(forKey: "lastID")
@@ -144,20 +154,26 @@ final class Library: ObservableObject {
     revision += 1
     Self.save(options, "options")
     LocalStore.standard.set(activeMix, forKey: "activeMix")
-    LocalStore.standard.set(true, forKey: "pendingSync")
-    debounce?.cancel()
-    guard !immediate else { return }
-    debounce = Task {
-      try? await Task.sleep(for: .milliseconds(260))
-      if !Task.isCancelled { await uploadOptions() }
-    }
+    #if !CASTLE_PHONE
+      LocalStore.standard.set(true, forKey: "pendingSync")
+      debounce?.cancel()
+      guard !immediate else { return }
+      debounce = Task {
+        try? await Task.sleep(for: .milliseconds(260))
+        if !Task.isCancelled { await uploadOptions() }
+      }
+    #endif
   }
   func saveSchedule(_ candidate: Options) async {
     options = candidate
     reminderIssue = nil
-    LocalStore.standard.set(true, forKey: "schedulePending")
-    saveOptions(immediate: true)
-    await uploadOptions()
+    #if CASTLE_PHONE
+      saveOptions(immediate: true)
+    #else
+      LocalStore.standard.set(true, forKey: "schedulePending")
+      saveOptions(immediate: true)
+      await uploadOptions()
+    #endif
   }
   private func uploadOptions() async {
     if let uploading { return await uploading.value }
@@ -221,17 +237,19 @@ final class Library: ObservableObject {
     retry = nil
   }
   func sync() async {
-    // An activation, notification and URL can all arrive on the same run-loop turn.
-    if let fetching {
-      await fetching.value
-    } else {
-      let reader = Task {
-        defer { fetching = nil }
-        await fetchState()
+    #if !CASTLE_PHONE
+      // An activation, notification and URL can all arrive on the same run-loop turn.
+      if let fetching {
+        await fetching.value
+      } else {
+        let reader = Task {
+          defer { fetching = nil }
+          await fetchState()
+        }
+        fetching = reader
+        await reader.value
       }
-      fetching = reader
-      await reader.value
-    }
+    #endif
     await resumeDelivery()
   }
   private func fetchState() async {
@@ -283,6 +301,12 @@ final class Library: ObservableObject {
     }
   }
   var marketCheckSummary: String {
+    #if CASTLE_PHONE
+      if let personal {
+        return "Saved close · " + dateLabel(personal.asOf)
+          + ". Import a new brief to update prices and reporting."
+      }
+    #endif
     if !connected { return Companion.offline }
     if !issue.isEmpty { return issue }
     guard let personal else { return "No market close is available yet. Try again in a minute." }
@@ -414,7 +438,15 @@ final class Library: ObservableObject {
   func removeEpisode(_ episode: Episode) async {
     guard episode.bundledFolder == nil else { return }
     do {
-      try await Service.post("delete", ["id": episode.id])
+      #if CASTLE_PHONE
+        guard !importingBrief, films.first?.id == episode.id else { return }
+        try PhoneEdition.remove(episode)
+        personal = nil
+        options.edition = "replay"
+        saveOptions()
+      #else
+        try await Service.post("delete", ["id": episode.id])
+      #endif
       if ready?.id == episode.id { ready = nil }
       try? FileManager.default.removeItem(at: episode.localFolder)
       films.removeAll { $0.id == episode.id }
@@ -422,6 +454,26 @@ final class Library: ObservableObject {
       announce("Reel removed")
     } catch { announce(Companion.message(error)) }
   }
+  #if CASTLE_PHONE
+    func importBrief(from source: URL) async throws {
+      guard !importingBrief else { throw PhoneEdition.Issue.invalid }
+      importingBrief = true
+      defer { importingBrief = false }
+      let packet = try await PhoneEdition.install(from: source)
+      personal = packet.market
+      films = [packet.episode]
+      ready = nil
+      options.edition = "personal"
+      options.style = packet.episode.style
+      options.length = packet.episode.length
+      options.music = packet.episode.music
+      options.voice = packet.episode.voice
+      activeMix = false
+      saveOptions()
+      let pinned = try? MorningGate.device.pending()?.filmID
+      PhoneEdition.prune(keeping: [packet.episode.id, pinned, visitFilm?.id, playback?.id])
+    }
+  #endif
   func openReminder() async {
     guard let request = Notifications.deferred else { return }
     Notifications.deferred = nil
@@ -604,22 +656,31 @@ final class Library: ObservableObject {
         return
       }
     case .morning(let day):
-      guard morningJob?.alertDate == day else {
-        // A late Mac may need one scheduler tick after the current manual render.
-        if connected && options.enabled && day == today {
-          if running { return }
-          if retries < 3 {
-            retryDelivery()
-            return
-          }
+      #if CASTLE_PHONE
+        if let film = preferred {
+          await play(film, request: request)
+        } else {
+          clearDelivery("No saved brief is available. Check Market data.")
         }
-        clearDelivery(
-          connected
-            ? "No reel was made for this reminder. Check your morning schedule or make a new reel."
-            : "Reconnect to your Mac to open this morning’s reel.")
         return
-      }
-      target = morningJob
+      #else
+        guard morningJob?.alertDate == day else {
+          // A late Mac may need one scheduler tick after the current manual render.
+          if connected && options.enabled && day == today {
+            if running { return }
+            if retries < 3 {
+              retryDelivery()
+              return
+            }
+          }
+          clearDelivery(
+            connected
+              ? "No reel was made for this reminder. Check your morning schedule or make a new reel."
+              : "Reconnect to your Mac to open this morning’s reel.")
+          return
+        }
+        target = morningJob
+      #endif
     case .generated(let id):
       target = working?.id == id ? working : nil
     }

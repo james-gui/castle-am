@@ -35,29 +35,46 @@ struct SettingsView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 23) {
         PageTitle("Settings")
-        HStack(spacing: 14) {
-          CastleMark().fill(Color.mintGreen).frame(width: 29, height: 27)
-            .frame(width: 52, height: 52).background(Color.mintGreen.opacity(0.12), in: Circle())
-          VStack(alignment: .leading, spacing: 5) {
-            Text("Mac companion").font(.system(size: 17, weight: .semibold))
-            HStack(spacing: 6) {
-              Circle().fill(library.connected ? Color.mintGreen : Color.orange).frame(
-                width: 6, height: 6)
-              Text(library.connected ? "Connected locally" : "Offline").font(.subheadline)
-                .foregroundStyle(Color.labelSoft)
+        #if CASTLE_PHONE
+          VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+              Image(systemName: "iphone").foregroundStyle(Color.mintGreen).font(.title2)
+              VStack(alignment: .leading, spacing: 4) {
+                Text("On this iPhone").font(.headline)
+                Text(
+                  library.personal.map { "Saved close · " + dateLabel($0.asOf) }
+                    ?? "Amazon earnings replay"
+                )
+                .font(.subheadline).foregroundStyle(Color.labelSoft)
+              }
             }
-          }
-          Spacer()
-          RoundAction("Check connection", "arrow.clockwise", size: 35) {
-            Task {
-              await library.sync()
-              library.announce(library.connected ? "Mac connected" : Companion.offline)
+            ImportPhoneBrief()
+          }.padding(16).tile(17)
+        #else
+          HStack(spacing: 14) {
+            CastleMark().fill(Color.mintGreen).frame(width: 29, height: 27)
+              .frame(width: 52, height: 52).background(Color.mintGreen.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+              Text("Mac companion").font(.system(size: 17, weight: .semibold))
+              HStack(spacing: 6) {
+                Circle().fill(library.connected ? Color.mintGreen : Color.orange).frame(
+                  width: 6, height: 6)
+                Text(library.connected ? "Connected locally" : "Offline").font(.subheadline)
+                  .foregroundStyle(Color.labelSoft)
+              }
             }
+            Spacer()
+            RoundAction("Check connection", "arrow.clockwise", size: 35) {
+              Task {
+                await library.sync()
+                library.announce(library.connected ? "Mac connected" : Companion.offline)
+              }
+            }
+          }.padding(15).tile()
+          if !library.connected {
+            SmallNote(Companion.offline)
           }
-        }.padding(15).tile()
-        if !library.connected {
-          SmallNote(Companion.offline)
-        }
+        #endif
         VStack(alignment: .leading, spacing: 13) {
           Heading("Preferences")
           VStack(spacing: 0) {
@@ -74,19 +91,24 @@ struct SettingsView: View {
               "Market data", "chart.line.uptrend.xyaxis",
               library.current.replay ? "Replay" : "Massive"
             ) { edition = true }
-            Hairline()
-            Toggle(isOn: $library.options.direct) {
-              Label("Astra direction", systemImage: "wand.and.stars").font(
-                .system(size: 16, weight: .medium))
-            }.tint(.mintGreen).padding(.vertical, 14).onChange(of: library.options.direct) { _, _ in
-              library.saveOptions()
-            }
+            #if !CASTLE_PHONE
+              Hairline()
+              Toggle(isOn: $library.options.direct) {
+                Label("Astra direction", systemImage: "wand.and.stars").font(
+                  .system(size: 16, weight: .medium))
+              }.tint(.mintGreen).padding(.vertical, 14).onChange(of: library.options.direct) {
+                _, _ in
+                library.saveOptions()
+              }
+            #endif
           }.padding(.horizontal, 16).tile(17)
           if let issue = library.reminderIssue { SmallNote(issue) }
           if let error = library.deliveryError { SmallNote(error) }
-          SmallNote(
-            "Use your Mac’s Codex session for camera and motion choices. It receives scene types and timing. Prices, clips and API keys stay out of the prompt. Local direction takes over if Codex is unavailable."
-          )
+          #if !CASTLE_PHONE
+            SmallNote(
+              "Use your Mac’s Codex session for camera and motion choices. It receives scene types and timing. Prices, clips and API keys stay out of the prompt. Local direction takes over if Codex is unavailable."
+            )
+          #endif
         }
         VStack(alignment: .leading, spacing: 12) {
           Heading("About")
@@ -141,52 +163,64 @@ struct EditionSheet: View {
           SmallNote(
             "The eight holdings are simulated. Choose which prices and reporting to use for the chart and new reels."
           )
-          option(
-            "personal", library.closeLabel,
-            library.personal.map { "Massive  ·  " + dateLabel($0.asOf) }
-              ?? "Connect your Mac and refresh", icon: "chart.xyaxis.line")
+          #if CASTLE_PHONE
+            if let market = library.personal {
+              option(
+                "personal", "Saved close", "Massive  ·  " + dateLabel(market.asOf),
+                icon: "chart.xyaxis.line")
+            }
+          #else
+            option(
+              "personal", library.closeLabel,
+              library.personal.map { "Massive  ·  " + dateLabel($0.asOf) }
+                ?? "Connect your Mac and refresh", icon: "chart.xyaxis.line")
+          #endif
           option(
             "replay", "Amazon earnings", "Replay  ·  " + dateLabel(Market.sample.asOf),
             icon: "clock.arrow.circlepath")
-          if !message.isEmpty {
-            SmallNote(message)
-          } else if !busy
-            && (requested || library.personalIsSaved || !library.issue.isEmpty)
-          {
-            SmallNote(library.marketCheckSummary)
-          }
-          Button {
-            starting = true
-            requested = true
-            message = ""
-            Task {
-              defer { starting = false }
-              await library.sync()
-              guard library.connected else {
-                message = Companion.offline
-                return
-              }
-              message = await library.refreshPrices() ?? ""
+          #if CASTLE_PHONE
+            ImportPhoneBrief { dismiss() }
+          #else
+            if !message.isEmpty {
+              SmallNote(message)
+            } else if !busy
+              && (requested || library.personalIsSaved || !library.issue.isEmpty)
+            {
+              SmallNote(library.marketCheckSummary)
             }
-          } label: {
-            if busy {
-              HStack {
-                ProgressView()
-                Text("Checking Massive…")
-              }
-            } else {
-              Label("Refresh prices & news", systemImage: "arrow.clockwise")
-            }
-          }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
-            .task(id: library.refreshing) {
-              while library.refreshing && !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            Button {
+              starting = true
+              requested = true
+              message = ""
+              Task {
+                defer { starting = false }
                 await library.sync()
+                guard library.connected else {
+                  message = Companion.offline
+                  return
+                }
+                message = await library.refreshPrices() ?? ""
               }
-            }
-          SmallNote(
-            "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator."
-          )
+            } label: {
+              if busy {
+                HStack {
+                  ProgressView()
+                  Text("Checking Massive…")
+                }
+              } else {
+                Label("Refresh prices & news", systemImage: "arrow.clockwise")
+              }
+            }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
+              .task(id: library.refreshing) {
+                while library.refreshing && !Task.isCancelled {
+                  do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                  await library.sync()
+                }
+              }
+            SmallNote(
+              "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator."
+            )
+          #endif
         }.padding(.horizontal, 20).padding(.vertical, 12)
       }
     }.presentationDetents([.fraction(0.75), .large])
@@ -244,20 +278,35 @@ struct MorningSheet: View {
             DatePicker("Local time", selection: $date, displayedComponents: .hourAndMinute)
               .datePickerStyle(.compact).padding(.vertical, 14)
           }.padding(.horizontal, 16).tile().disabled(busy)
-          SmallNote(
-            "Castle starts making your reel on the Mac ten minutes early. Keep the Mac awake and the companion running. If it wakes late, the reel can finish after your reminder."
-          )
+          #if CASTLE_PHONE
+            SmallNote(
+              "The reminder opens the brief saved on this phone. Import a new close to update it. Your morning redirect works separately."
+            )
+          #else
+            SmallNote(
+              "Castle starts making your reel on the Mac ten minutes early. Keep the Mac awake and the companion running. If it wakes late, the reel can finish after your reminder."
+            )
+          #endif
           VStack(alignment: .leading, spacing: 10) {
-            Overline("Next edition").foregroundStyle(Color.hint)
-            Text(
-              library.renderOptions.edition == "personal"
-                ? "Latest available close" : "Amazon earnings replay"
-            ).font(.system(size: 17, weight: .semibold))
-            Text(
-              library.options.style.name + "  ·  "
-                + (library.options.length == "full" ? "Full" : "Quick") + "  ·  "
-                + library.options.voice.capitalized
-            ).font(.subheadline).foregroundStyle(Color.labelSoft)
+            #if CASTLE_PHONE
+              Overline("Saved edition").foregroundStyle(Color.hint)
+              if let film = library.preferred {
+                Text(film.displayTitle).font(.headline)
+                Text(film.label + " · " + dateLabel(film.asOf) + " · " + film.watchTime)
+                  .font(.subheadline).foregroundStyle(Color.labelSoft)
+              }
+            #else
+              Overline("Next edition").foregroundStyle(Color.hint)
+              Text(
+                library.renderOptions.edition == "personal"
+                  ? "Latest available close" : "Amazon earnings replay"
+              ).font(.system(size: 17, weight: .semibold))
+              Text(
+                library.options.style.name + "  ·  "
+                  + (library.options.length == "full" ? "Full" : "Quick") + "  ·  "
+                  + library.options.voice.capitalized
+              ).font(.subheadline).foregroundStyle(Color.labelSoft)
+            #endif
           }.frame(maxWidth: .infinity, alignment: .leading).padding(16).tile()
           if !result.isEmpty { SmallNote(result) }
           if let issue = library.reminderIssue { SmallNote(issue) }

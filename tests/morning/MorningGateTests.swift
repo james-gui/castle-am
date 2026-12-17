@@ -204,7 +204,9 @@ struct MorningGateTests {
     try check(reopened.claim(at: now, in: ny) == nil)
     try check(reopened.claim(at: now, in: la) != nil)
     try check(reopened.load() == early)
-    print("Default off, read-only checks, boundaries, invalid windows and local-time persistence passed")
+    print(
+      "Default off, read-only checks, boundaries, invalid windows and local-time persistence passed"
+    )
   }
 
   static func lifecycle(_ folder: URL) throws {
@@ -286,8 +288,10 @@ struct MorningGateTests {
     try check(!gate.handledToday(at: now, in: la))
     try gate.save(on)
     let token = try gate.claim(at: now, in: la)!
-    let claim = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-      .first { $0.pathExtension == "claimed" }!
+    let claim = try FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: nil
+    )
+    .first { $0.pathExtension == "claimed" }!
     try Data([0]).write(to: claim)
     try fails { _ = try gate.consume(token, at: now, in: la) }
     try check(gate.claim(at: now, in: la) == nil)
@@ -384,7 +388,9 @@ struct MorningGateTests {
         if let token = try gate.claim(at: now + 86401, in: la) { print(token) }
       } else if arguments[3] == "start" {
         if let pass = try gate.start(arguments[4], at: now + 86401, in: la) { print(pass.token) }
-      } else if try gate.consume(arguments[3], at: now, in: la) { print("accepted") }
+      } else if try gate.consume(arguments[3], at: now, in: la) {
+        print("accepted")
+      }
     }
 
     static func processes(_ folder: URL) throws {

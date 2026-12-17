@@ -8,6 +8,11 @@ struct ReelLibrary: View {
   @State private var jump: (Episode, Double)?
   @State private var filter = "all"
   @State private var add = false
+  #if CASTLE_PHONE
+    private let removalMessage = "Delete this saved close and reel from your iPhone?"
+  #else
+    private let removalMessage = "Delete this reel from this Mac and simulator?"
+  #endif
   var first: Episode? {
     if filter == "saved" { return library.films.first }
     if filter == "samples" { return Episode.included.first }
@@ -95,16 +100,24 @@ struct ReelLibrary: View {
             section("Earnings replays", Episode.included.filter { $0.id != item.id })
           }
           if filter == "saved" && library.films.count == 1 {
-            SmallNote("Reels you create will appear here.")
+            #if CASTLE_PHONE
+              SmallNote("Import a new brief in Market data to replace this saved close.")
+            #else
+              SmallNote("Reels you create will appear here.")
+            #endif
           }
         } else {
           VStack(alignment: .center, spacing: 14) {
             Engraving().frame(width: 100, height: 100)
             Heading("Your first reel")
-            Text("Choose a voice and style for your portfolio update.").font(.subheadline)
-              .foregroundStyle(Color.labelSoft).multilineTextAlignment(.center)
-            Button("Create a reel") { library.makingReel = true }.buttonStyle(ActionStyle())
-              .padding(.top, 8)
+            #if CASTLE_PHONE
+              ImportPhoneBrief()
+            #else
+              Text("Choose a voice and style for your portfolio update.").font(.subheadline)
+                .foregroundStyle(Color.labelSoft).multilineTextAlignment(.center)
+              Button("Create a reel") { library.makingReel = true }.buttonStyle(ActionStyle())
+                .padding(.top, 8)
+            #endif
             Button("Add a reference") { add = true }.foregroundStyle(Color.mintGreen).frame(
               minHeight: 44)
           }.padding(24).tile()
@@ -128,7 +141,7 @@ struct ReelLibrary: View {
       }
       .sheet(item: $export, onDismiss: { Task { await library.drain() } }) { ExportSheet(item: $0) }
       .confirmationDialog(
-        "Delete this reel from this Mac and simulator?",
+        removalMessage,
         isPresented: Binding(get: { delete != nil }, set: { if !$0 { delete = nil } }),
         titleVisibility: .visible
       ) {
