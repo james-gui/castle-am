@@ -3,6 +3,7 @@
 Only finite scene controls from a closed vocabulary are accepted. Model output
 can never be executed. A live job cannot supply its own instructions.
 """
+
 from __future__ import annotations
 
 import json
@@ -27,11 +28,22 @@ ART = {
     "pixel": "Side-scrolling arcade city. Pixel-art objects, pickups and rooftop tableaux.",
     "editorial": "Minimal abstract financial graphics. A modernist trading desk in motion.",
 }
-FIELDS = {"camera": {"type": "string", "enum": list(CAMERAS)},
-          "variant": {"type": "integer", "enum": [0, 1, 2]}}
-SHOT_SCHEMA = {"type":"object", "properties":FIELDS, "required":list(FIELDS), "additionalProperties":False}
-SCHEMA = {"type":"object", "properties":{shot:SHOT_SCHEMA for shot in SHOTS},
-          "required": list(SHOTS), "additionalProperties":False}
+FIELDS = {
+    "camera": {"type": "string", "enum": list(CAMERAS)},
+    "variant": {"type": "integer", "enum": [0, 1, 2]},
+}
+SHOT_SCHEMA = {
+    "type": "object",
+    "properties": FIELDS,
+    "required": list(FIELDS),
+    "additionalProperties": False,
+}
+SCHEMA = {
+    "type": "object",
+    "properties": {shot: SHOT_SCHEMA for shot in SHOTS},
+    "required": list(SHOTS),
+    "additionalProperties": False,
+}
 
 
 class DirectionError(Exception):
@@ -42,15 +54,21 @@ def validate(value):
     if not isinstance(value, dict) or set(value) != set(SHOTS):
         raise DirectionError("Incomplete camera plan.")
     for record in value.values():
-        if (not isinstance(record, dict) or set(record) != set(FIELDS)
-                or record["camera"] not in CAMERAS
-                or type(record["variant"]) is not int or record["variant"] not in (0, 1, 2)):
+        if (
+            not isinstance(record, dict)
+            or set(record) != set(FIELDS)
+            or record["camera"] not in CAMERAS
+            or type(record["variant"]) is not int
+            or record["variant"] not in (0, 1, 2)
+        ):
             raise DirectionError("Invalid shot.")
     return value
 
 
 def builtin(treatment):
-    return {shot: dict(camera=cam, variant=i%3) for i,(shot,cam) in enumerate(zip(SHOTS,DEFAULT[treatment]))}
+    return {
+        shot: dict(camera=cam, variant=i % 3) for i, (shot, cam) in enumerate(zip(SHOTS, DEFAULT[treatment]))
+    }
 
 
 def direct(treatment: str, *, timeout=55):
@@ -65,19 +83,44 @@ its news cutaway, a second company, a reconciliation, and the final balance.
 Plan a rhythm of motivated camera changes. Choose each shot's camera and variation.
 0 is a wide shot, 1 mid, 2 a detail. Keep faces and major objects centered.
 No tools. Return only a valid JSON shot plan using the schema."""
-    env = {k:v for k,v in os.environ.items() if k in
-           ("HOME","TMPDIR","PATH","USER","LOGNAME","LANG","LC_ALL","CODEX_HOME")}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in ("HOME", "TMPDIR", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "CODEX_HOME")
+    }
     with tempfile.TemporaryDirectory(prefix="castle-direction-") as root:
-        schema = Path(root)/"schema.json"
-        result = Path(root)/"plan.json"
+        schema = Path(root) / "schema.json"
+        result = Path(root) / "plan.json"
         schema.write_text(json.dumps(SCHEMA))
         try:
-            proc = subprocess.run([cli, "exec", "--ignore-user-config", "--ignore-rules",
-                        "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
-                        "--model", MODEL, "-c", 'model_reasoning_effort="low"',
-                        "--output-schema", str(schema), "-o", str(result), "-"],
-                        text=True,input=prompt,env=env,cwd=root,timeout=timeout,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            proc = subprocess.run(
+                [
+                    cli,
+                    "exec",
+                    "--ignore-user-config",
+                    "--ignore-rules",
+                    "--ephemeral",
+                    "--skip-git-repo-check",
+                    "--sandbox",
+                    "read-only",
+                    "--model",
+                    MODEL,
+                    "-c",
+                    'model_reasoning_effort="low"',
+                    "--output-schema",
+                    str(schema),
+                    "-o",
+                    str(result),
+                    "-",
+                ],
+                text=True,
+                input=prompt,
+                env=env,
+                cwd=root,
+                timeout=timeout,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
             if proc.returncode or not result.is_file() or result.stat().st_size > 4096:
                 raise DirectionError("Astra unavailable. Check your Codex login and plan allowance.")
             return validate(json.loads(result.read_text()))
@@ -87,4 +130,5 @@ No tools. Return only a valid JSON shot plan using the schema."""
 
 if __name__ == "__main__":
     import sys
-    print(json.dumps(direct(sys.argv[1] if len(sys.argv)>1 else "dimensional"),indent=2))
+
+    print(json.dumps(direct(sys.argv[1] if len(sys.argv) > 1 else "dimensional"), indent=2))
