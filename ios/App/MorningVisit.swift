@@ -60,6 +60,7 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
 struct MorningVisit: Identifiable, Equatable, Sendable {
   static let returnKey = "morningReturnApp"
   static let autoKey = "morningAutoReturn"
+  static let allowSkipKey = "morningAllowsSkip"
   let id = UUID()
   let day: String
   let destination: ReturnApp

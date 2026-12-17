@@ -11,6 +11,7 @@ struct MorningPlayback: View {
   @Environment(\.scenePhase) private var phase
   @StateObject private var movie = Projection()
   @AppStorage("morningMuted") private var muted = false
+  @AppStorage(MorningVisit.allowSkipKey) private var allowSkip = false
   @State private var leaving = false
   @State private var outcome: MorningOutcome?
   @State private var progressIssue = false
@@ -24,7 +25,9 @@ struct MorningPlayback: View {
       if let outcome {
         MorningFinish(visit: visit, outcome: outcome)
       } else if leaving {
-        MorningLeave(keepWatching: dismissLeave, skip: skip)
+        MorningLeave(
+          allowSkip: allowSkip, remaining: film.map { max(0, $0.duration - movie.time) },
+          keepWatching: dismissLeave, finishLater: finishLater, skip: skip)
       } else if let film {
         player(film)
       } else {
@@ -278,7 +281,17 @@ struct MorningPlayback: View {
     return true
   }
 
+  private func finishLater() {
+    guard phase == .active, library.visit?.id == visit.id else { return }
+    movie.pause()
+    checkpoint(at: movie.time)
+    movie.stop()
+    library.pauseVisit(visit.id)
+  }
+
   private func skip() {
+    // Always provide a way out of a genuinely failed delivery or decoder.
+    guard visit.preview || allowSkip || movie.failed || library.visitError != nil else { return }
     if visit.preview {
       library.endVisit(visit.id)
       return
@@ -295,7 +308,10 @@ struct MorningPlayback: View {
 private struct MorningLeave: View {
   @Environment(\.scenePhase) private var phase
   @State private var seconds = 5
+  let allowSkip: Bool
+  let remaining: Double?
   let keepWatching: () -> Void
+  let finishLater: () -> Void
   let skip: () -> Void
 
   var body: some View {
@@ -304,25 +320,36 @@ private struct MorningLeave: View {
       Spacer()
       Image(systemName: "pause.circle").font(.system(size: 38, weight: .medium))
         .foregroundStyle(Color.mintGreen).accessibilityHidden(true)
-      Text("Pause for today?").font(.largeTitle.weight(.semibold)).tracking(-1)
+      Text(allowSkip ? "Pause for today?" : "Finish later?")
+        .font(.largeTitle.weight(.semibold)).tracking(-1)
       Text(
-        "Switching apps saves your place. Opening an app on your list will bring you back to this reel during your morning window."
+        "Opening any app on your list during your morning window will bring you back to this reel."
       )
       .foregroundStyle(Color.labelSoft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-      Text("Skip today to turn off the redirect until tomorrow.")
-        .font(.subheadline).foregroundStyle(Color.hint).lineSpacing(3)
+      if allowSkip {
+        Text("Skip today to turn off the redirect until tomorrow.")
+          .font(.subheadline).foregroundStyle(Color.hint).lineSpacing(3)
+      } else if let remaining {
+        Label(timeText(ceil(remaining)) + " left", systemImage: "clock")
+          .font(.subheadline.monospacedDigit()).foregroundStyle(Color.mintGreen)
+      }
       Spacer()
       Button("Keep watching", action: keepWatching).buttonStyle(ActionStyle())
-      Button(action: { if seconds == 0 && phase == .active { skip() } }) {
-        Text(seconds == 0 ? "Skip today" : "Skip today in \(seconds)s")
-          .monospacedDigit().font(.subheadline.weight(.medium))
-          .foregroundStyle(seconds == 0 ? Color.white : Color.hint)
-          .frame(maxWidth: .infinity, minHeight: 48)
-      }.disabled(seconds > 0)
+      if allowSkip {
+        Button(action: { if seconds == 0 && phase == .active { skip() } }) {
+          Text(seconds == 0 ? "Skip today" : "Skip today in \(seconds)s")
+            .monospacedDigit().font(.subheadline.weight(.medium))
+            .foregroundStyle(seconds == 0 ? Color.white : Color.hint)
+            .frame(maxWidth: .infinity, minHeight: 48)
+        }.disabled(seconds > 0)
+      } else {
+        Button("Finish later", action: finishLater)
+          .buttonStyle(ActionStyle(filled: false))
+      }
     }.padding(24).background(Color.base.ignoresSafeArea())
       .task(id: phase) {
         seconds = 5
-        guard phase == .active else { return }
+        guard allowSkip, phase == .active else { return }
         for value in (0..<5).reversed() {
           do { try await Task.sleep(for: .seconds(1)) } catch { return }
           guard !Task.isCancelled, phase == .active else { return }

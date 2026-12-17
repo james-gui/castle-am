@@ -617,6 +617,14 @@ final class Library: ObservableObject {
     guard visit?.id == id else { return }
     clearDelivery()
   }
+  /// Exit to the portfolio without confirming a watch or returning to another app.
+  /// The next selected app still has to resume the same day and movie.
+  func pauseVisit(_ id: UUID) {
+    guard let visit, visit.id == id, !visit.preview, visit.pass != nil else { return }
+    endVisit(id)
+    page = .portfolio
+  }
+
   func endVisit(_ id: UUID) {
     guard visit?.id == id else { return }
     clearDelivery()

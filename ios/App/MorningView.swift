@@ -21,6 +21,7 @@ struct MorningRedirectSettings: View {
   @Environment(\.scenePhase) private var phase
   @AppStorage(MorningVisit.returnKey) private var destination: ReturnApp = .previous
   @AppStorage(MorningVisit.autoKey) private var automatic = true
+  @AppStorage(MorningVisit.allowSkipKey) private var allowSkip = false
   @State private var window = MorningWindow()
   @State private var choice = WindowChoice.morning
   @State private var status = MorningGate.Status.unclaimed
@@ -71,7 +72,18 @@ struct MorningRedirectSettings: View {
             Text(issue).font(.footnote).foregroundStyle(Color.loss).accessibilityAddTraits(
               .isStaticText)
           }
-          if window.enabled { today }
+          if window.enabled {
+            today
+            VStack(alignment: .leading, spacing: 7) {
+              Toggle("Allow skipping", isOn: $allowSkip)
+                .font(.system(size: 16, weight: .medium)).tint(.mintGreen)
+              SmallNote(
+                allowSkip
+                  ? "Leave early and wait five seconds to skip for the day."
+                  : "Only finishing clears today’s reel. You can pause and come back later."
+              )
+            }.padding(16).tile(17)
+          }
           VStack(alignment: .leading, spacing: 9) {
             VStack(spacing: 0) {
               HStack {

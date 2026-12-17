@@ -378,7 +378,17 @@ struct PhoneTests {
     let style = PhoneStyle(first.options)
     try await style.write(to: link)
     first.didSaveStyle(style, in: link)
-    first.endVisit(original.id)
+    first.page = .settings
+    first.pauseVisit(UUID())
+    try check(first.visit == original && first.page == .settings, "A different visit paused this one")
+    first.pauseVisit(original.id)
+    try check(
+      first.visit == nil && first.visitFilm == nil && first.page == .portfolio
+        && !first.deliveryPending, "Finish later didn't return to the portfolio")
+    let saved = try gate.pending()
+    try check(
+      saved?.filmID == sample.episode.id && saved?.seconds == 8.125,
+      "Finish later cleared the requirement or lost the current position")
     first.deactivate()
 
     var later = sample
