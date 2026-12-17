@@ -93,6 +93,43 @@ class BriefTests(unittest.TestCase):
         self.assertIn("Position size", [s["title"] for s in cuts])
         self.assertFalse(any("source" in s for s in cuts))
 
+    def test_named_subjects_are_preserved_and_tied_to_the_right_holding(self):
+        for symbol, subject in [
+            ("GOOGL", "Google"),
+            ("JPM", "JPMorgan"),
+            ("JPM", "JPMorgan Chase"),
+            ("JPM", "J.P. Morgan"),
+            ("JPM", "JP Morgan"),
+            ("META", "Meta Platforms"),
+            ("META", "Meta"),
+        ]:
+            with self.subTest(symbol=symbol, subject=subject):
+                text = subject + " reports quarterly results"
+                story = article(text, symbol)
+                data = portfolio(60, -10, news=[story])
+                data["holdings"][0].update(symbol=symbol, name=market.SHARES[symbol][0])
+                _, cuts = b.script(data, self.prefs)
+                (event,) = (cut for cut in cuts if "source" in cut)
+                self.assertEqual(event["source"], story)
+                self.assertEqual(event["text"], "Example News says " + text + ".")
+                self.assertEqual(event["symbol"], symbol)
+
+    def test_named_subjects_do_not_admit_predictions_or_incidental_mentions(self):
+        titles = [
+            "Google launches a new service after shares surge",
+            "Google announces plans to acquire a rival",
+            "Google reports possible growth",
+            "Google reports rumored merger",
+            "Meta Platforms reports quarterly results",
+            "Google analyst reports quarterly results",
+            "Why Google launches a new service",
+            "Waymo reports quarterly results",
+        ]
+        data = portfolio(60, -10, news=[article(text, "GOOGL") for text in titles])
+        data["holdings"][0].update(symbol="GOOGL", name="Alphabet")
+        _, cuts = b.script(data, self.prefs)
+        self.assertFalse(any("source" in cut for cut in cuts))
+
     def test_only_recent_completed_issuer_actions(self):
         selected = article("Birch launches a new mapping service", "BIRCH")
         data = portfolio(

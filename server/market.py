@@ -24,6 +24,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
+from .brief import select_report
 
 UTC = timezone.utc
 EASTERN = ZoneInfo("America/New_York")
@@ -339,7 +340,7 @@ def _articles(payload, now):
     if not isinstance(rows, list):
         raise MarketError("Massive news response did not contain a list.")
     seen = set()
-    counts = dict.fromkeys(SHARES, 0)
+    by_symbol = {}
     results = []
     for item in rows:
         story = _article(item, now)
@@ -347,12 +348,25 @@ def _articles(payload, now):
             continue
         title = re.sub(r"\W+", "", story["title"].casefold())
         url = story["url"].partition("?")[0]
-        if title in seen or url in seen or counts[story["symbol"]] >= 2:
+        if title in seen or url in seen:
             continue
-        counts[story["symbol"]] += 1
         seen.update((title, url))
         results.append(story)
-    return results
+        by_symbol.setdefault(story["symbol"], []).append(story)
+
+    # Keep the newest headline. Only replace the runner-up for a better sourced report.
+    keep = set()
+    day = _last_close(now)
+    for symbol, candidates in by_symbol.items():
+        candidates.sort(key=lambda row: row["publishedAt"], reverse=True)
+        pair = candidates[:2]
+        if len(candidates) > 2:
+            holding = dict(symbol=symbol, name=SHARES[symbol][0])
+            _, report = select_report(candidates, [holding], day, now)
+            if report and report["source"] not in pair:
+                pair[1] = report["source"]
+        keep.update(row["id"] for row in pair)
+    return [row for row in results if row["id"] in keep]
 
 
 def _validated_cache(folder):

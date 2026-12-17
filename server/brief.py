@@ -161,6 +161,11 @@ def _october(snap, rows, quick, add):
 
 
 # Only read short, unambiguous issuer actions. A ticker tag alone is insufficient.
+_NEWS_SUBJECTS = {
+    "GOOGL": ("Google",),
+    "JPM": ("JPMorgan", "J.P. Morgan", "JP Morgan"),
+    "META": ("Meta Platforms",),
+}
 _ACTION = re.compile(
     r"(launches|launched|unveils|unveiled|introduces|introduced|releases|released|"
     r"opens|opened|acquires|acquired|signs|signed|wins|won|reports|reported|announces|announced)"
@@ -170,8 +175,8 @@ _ACTION = re.compile(
 _SPECULATION = re.compile(
     r"\b(after|ahead|amid|anticipat\w*|as|because|behind|before|boost\w*|buy|can|could|drive\w*|"
     r"estimat\w*|expect\w*|forecast\w*|future|guidance|how|likely|may|might|next|outlook|plans?|"
-    r"potential|predict\w*|price|project\w*|ralli\w*|rally|sell|shares?|should|stock|surge\w*|"
-    r"target\w*|to|tomorrow|why|will|would|you|your)\b",
+    r"possibl\w*|potential|predict\w*|price|project\w*|ralli\w*|rally|rumou?r\w*|sell|shares?|"
+    r"should|stock|surge\w*|target\w*|to|tomorrow|why|will|would|you|your)\b",
     re.IGNORECASE,
 )
 
@@ -179,9 +184,16 @@ _SPECULATION = re.compile(
 def _event(row, article):
     """Extract one complete statement, leaving any commentary in the linked original."""
     name, symbol = row["name"], row["symbol"]
-    subject = rf"(?:{re.escape(name)}|{re.escape(symbol)})(?: Inc\.?| Corp(?:oration)?\.?)? "
-    match = re.match(subject, article["title"], re.IGNORECASE)
-    if not match:
+    # Keep the actual subject, including Google when the holding is Alphabet.
+    subjects = (name, symbol, *_NEWS_SUBJECTS.get(symbol, ()))
+    for actor in sorted(subjects, key=len, reverse=True):
+        subject = rf"{re.escape(actor)}(?: Inc\.?| Corp(?:oration)?\.?)? "
+        match = re.match(subject, article["title"], re.IGNORECASE)
+        if match:
+            if actor != symbol:
+                name = actor
+            break
+    else:
         return None
     clause = article["title"][match.end() :].removesuffix(".")
     clause = re.sub(
@@ -220,8 +232,13 @@ def _news(snap, featured):
         return None, None
     if not fetched.tzinfo:
         return None, None
+    return select_report(snap["news"], featured, day, fetched)
+
+
+def select_report(articles, featured, day, fetched):
+    """Use the same eligibility checks when selecting headlines and writing a reel."""
     options = []
-    for article in snap["news"]:
+    for article in articles:
         if not isinstance(article, dict):
             continue
         row = next((r for r in featured if r["symbol"] == article.get("symbol")), None)

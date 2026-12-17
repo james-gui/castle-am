@@ -46,6 +46,8 @@ Stocks Basic [normally releases daily bars at 8:15 PM Eastern](https://massive.c
 
 The [Massive news endpoint](https://massive.com/docs/rest/stocks/news) supplies the 500 most recent results in one call. Castle excludes future timestamps and articles older than seven days, matches ticker tags and company names, deduplicates headlines and source URLs, and keeps up to two articles per issuer. A busy news day can leave some companies without a match. The aggregation does not cover all publications. News can have different latency and access rights than prices.
 
+Castle always keeps the newest matching headline for each issuer. The second slot normally goes to the next newest story. A recent company action or quarterly filing can take that slot when it would otherwise be missed. The reel considers the two largest dollar movers and prefers a clearly attributed company action over a routine filing. It names the subject of the report, such as Google when the holding is Alphabet.
+
 ## Reproducible presentation edition
 
 The committed [replay](replay.json) uses 209 joint trading sessions from January 2 through October 31, 2025. Its closing prices come from [mospira’s MIT-licensed daily candles](https://huggingface.co/datasets/mospira/sp500-daily-candles-2025). Keep [the license notice](replay.LICENSE) with the data. To regenerate it, pass the original CSV to `python3 -m server.replay /path/to/history.csv`. The builder validates the SHA-256 and final six observations against [the original archive](../assets/quotes.json).

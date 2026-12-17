@@ -7,7 +7,7 @@ from datetime import datetime, date, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from server import market as m
+from server import brief, market as m
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 17, 3, 0, tzinfo=UTC)
@@ -132,6 +132,31 @@ class MarketTests(unittest.TestCase):
         self.assertEqual([r["symbol"] for r in rows], ["AMZN", "GOOGL", "AAPL", "AMZN"])
         self.assertEqual(rows[2]["title"], "iPhone & Mac")
         self.assertEqual(rows[-1]["title"], "Amazon update 14")
+
+    def test_keep_newest_headline_and_best_report_for_the_reel(self):
+        latest = article(1, title="Could Amazon rally?")
+        other = article(2, title="Will Amazon surge?", published_utc="2026-12-16T22:00:00Z")
+        report = article(3, title="Amazon launches a service", published_utc="2026-12-16T21:00:00Z")
+        older = article(4, title="Amazon opens a new office", published_utc="2026-12-16T20:00:00Z")
+        filing = article(5, title="Amazon filed its Form 10-Q", published_utc="2026-12-16T21:30:00Z")
+        for candidates in ([latest, other, report], [older, latest, filing, report, other]):
+            rows = m._articles({"results": candidates}, NOW)
+            self.assertEqual({row["title"] for row in rows}, {latest["title"], report["title"]})
+            prices = {s: dict(zip(DAYS, [100, 100, 102 if s == "AMZN" else 100])) for s in m.SHARES}
+            snap = m._summary(prices, rows, provider="Massive", fetched=NOW)
+            for length in ("quick", "full"):
+                _, cuts = brief.script(snap, brief.preferences({"length": length}))
+                urls = [c["source"]["url"] for c in cuts if "source" in c]
+                self.assertEqual(urls, [report["article_url"]])
+
+    def test_preserve_two_newest_when_no_better_report_is_available(self):
+        cases = [("Could Amazon rally?", "2026-12-10"), ("Amazon opens a store", "2026-12-16")]
+        for title, day in cases:
+            latest = article(1, title=title)
+            other = article(2, title="Will Amazon surge?", published_utc="2026-12-16T22:00:00Z")
+            older = article(3, title="Amazon launches an app", published_utc=day + "T21:00:00Z")
+            rows = m._articles({"results": [latest, other, older]}, NOW)
+            self.assertEqual([r["title"] for r in rows], [title, other["title"]])
 
     def test_disk_cache_private_and_single_key_lookup(self):
         doc = m.snapshot(self.folder)
