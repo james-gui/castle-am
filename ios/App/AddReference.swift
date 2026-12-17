@@ -310,7 +310,8 @@ struct AddReference: View {
         if !label.isEmpty { entry.name = label }
         entry.enabled = true
         library.saveReference(entry)
-        library.announce("Added to your style mix")
+        // New reel already confirms the selection in its reference list.
+        if !library.makingReel { library.announce("Added to your style mix") }
         dismiss()
       } label: {
         Text(existing == nil ? "Use in my mix" : "Save & use in mix")

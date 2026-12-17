@@ -629,6 +629,6 @@ final class Library: ObservableObject {
       }
       if item.failed { inspected = item }
     }
-    if inspected == nil { announce("Reference added to your mix") }
+    if inspected == nil && !makingReel { announce("Reference added to your mix") }
   }
 }

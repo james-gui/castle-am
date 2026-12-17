@@ -9,6 +9,16 @@ struct Studio: View {
   @State private var edition = false
   @State private var voice = false
   @State private var sample: Episode?
+  @Environment(\.dynamicTypeSize) private var textSize
+  // Keep a short setup within thumb reach. The reel library stays visible above it.
+  private var sheetSizes: Set<PresentationDetent> {
+    let count = library.references.count
+    guard count < 3, textSize <= .xLarge, library.generationError == nil,
+      !library.analysing else { return [.large] }
+    let content: CGFloat = count == 0 ? 504 : 602 + CGFloat(count - 1) * 63
+    let offlineNote: CGFloat = library.connected || library.running ? 0 : 40
+    return [.height(content + offlineNote), .large]
+  }
   private var style: ReelStyle { library.options.style }
   private var active: [Inspiration] { library.references.mixSelection }
   private var profile: String { library.activeMix ? "My mix" : style.name }
@@ -95,16 +105,18 @@ struct Studio: View {
             }
           }.padding(.horizontal, 3).padding(.top, -19)
           VStack(alignment: .leading, spacing: 9) {
-            HStack {
-              Heading("References")
-              Spacer()
-              Button {
-                add = true
-              } label: {
-                Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold))
-                  .foregroundStyle(Color.mintGreen)
-                  .frame(minHeight: 40)
-              }.accessibilityLabel("Add a reference")
+            if !library.references.isEmpty {
+              HStack {
+                Heading("References")
+                Spacer()
+                Button {
+                  add = true
+                } label: {
+                  Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mintGreen)
+                    .frame(minHeight: 44)
+                }.accessibilityLabel("Add a reference")
+              }
             }
             if library.analysing {
               HStack {
@@ -117,17 +129,17 @@ struct Studio: View {
                 add = true
               } label: {
                 HStack(spacing: 13) {
-                  Image(systemName: "square.and.arrow.down").font(.system(size: 20))
+                  Image(systemName: "plus.circle").font(.system(size: 20))
                     .foregroundStyle(Color.mintGreen).frame(width: 25)
                   VStack(alignment: .leading, spacing: 4) {
-                    Text("Bring your own style").font(.system(size: 16, weight: .medium))
-                    Text("Add a Short, Reel, TikTok or video.").font(.footnote).foregroundStyle(
+                    Text("Add a reference").font(.system(size: 16, weight: .medium))
+                    Text("Use the style of a Short, Reel or video.").font(.footnote).foregroundStyle(
                       Color.hint)
                   }
                   Spacer()
                   Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.hint)
                 }.padding(15).tile(17)
-              }.buttonStyle(SoftPress())
+              }.buttonStyle(SoftPress()).accessibilityLabel("Add a reference")
             } else {
               VStack(spacing: 0) {
                 ForEach(library.references) { reference in
@@ -175,7 +187,10 @@ struct Studio: View {
           Text("Create reel")
         }
       }.buttonStyle(ActionStyle()).padding(.horizontal, 20).padding(.vertical, 12)
-    }.task { await library.drain() }
+    }.presentationDetents(sheetSizes)
+      .presentationContentInteraction(.scrolls)
+      .sensoryFeedback(.success, trigger: library.references.map(\.id))
+      .task { await library.drain() }
       .sheet(isPresented: $add) { AddReference().castleSheet() }
       .sheet(item: $library.inspected) { AddReference(existing: $0).castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
