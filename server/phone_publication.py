@@ -13,11 +13,17 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from . import bridge, market
+from . import bridge, brief, market
 from tools import export_phone_brief as phone
 
 CONFIG = "phone-folder.json"
 LATEST = "Latest.castlebrief"
+MORNING_STYLE = "MorningStyle.json"
+STYLE_FIELDS = ("style", "voice", "music", "length")
+MAX_STYLE = 4096
+FOLDER_FILES = {".DS_Store", LATEST, MORNING_STYLE}
+# macOS sys/stat.h. Some system Python versions omit this flag.
+SF_DATALESS = getattr(stat, "SF_DATALESS", 0x40000000)
 RESULTS = {
     "waiting": "Waiting for the next personal reel.",
     "writing": "An update is in progress or was interrupted. The next render will check it.",
@@ -54,6 +60,7 @@ def _lock(support):
 
 
 def _order(record):
+    _check(isinstance(record["day"], str) and isinstance(record["created"], str))
     return date.fromisoformat(record["day"]), market._timestamp(record["created"])
 
 
@@ -120,6 +127,62 @@ def disable(support):
                 (support / CONFIG).unlink()
 
 
+@contextmanager
+def _shared_folder(state):
+    path = Path(state["path"])
+    _check(not (getattr(path.lstat(), "st_flags", 0) & SF_DATALESS))
+    _check(destination(path) == path)
+    with bridge._directory(path) as folder:
+        info = os.fstat(folder)
+        _owner(info, 0o700)
+        _check((info.st_dev, info.st_ino) == (state["device"], state["inode"]))
+        yield folder
+
+
+def _preset(raw):
+    _check(0 < len(raw) <= MAX_STYLE)
+    doc = bridge._decode(raw)
+    _check(type(doc.get("version")) is int and doc["version"] == 1)
+    if set(doc) == {"version", "useMac"}:
+        _check(doc["useMac"] is True)
+        return {}
+    _check(set(doc) == {"version", *STYLE_FIELDS})
+    _check(type(doc["style"]) is dict and set(doc["style"]) == set(brief.STYLE_KEYS))
+    validated = brief.preferences(doc)
+    return {key: validated[key] for key in STYLE_FIELDS}
+
+
+def morning_preferences(support, prefs):
+    """Take one snapshot for this scheduled personal render. Never edit Mac settings."""
+    if prefs.get("edition") != "personal":
+        return prefs
+    try:
+        state = status(support)
+        if state is None:
+            return prefs
+        with _shared_folder(state) as folder:
+            names = set(os.listdir(folder))
+            # Also enforce exact casing on case-insensitive volumes.
+            _check(MORNING_STYLE in names and not names - FOLDER_FILES)
+            info = os.stat(MORNING_STYLE, dir_fd=folder, follow_symlinks=False)
+            _check(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1)
+            _check(stat.S_IMODE(info.st_mode) in (0o600, 0o644) and 0 < info.st_size <= MAX_STYLE)
+            _check(not (getattr(info, "st_flags", 0) & SF_DATALESS))
+            with bridge._file(folder, MORNING_STYLE) as handle:
+                opened = os.fstat(handle.fileno())
+                _check(_identity(opened) == _identity(info) and not (getattr(opened, "st_flags", 0) & SF_DATALESS))
+                raw = handle.read(MAX_STYLE + 1)
+                _check(len(raw) == info.st_size and _identity(os.fstat(handle.fileno())) == _identity(info))
+            _check(_identity(os.stat(MORNING_STYLE, dir_fd=folder, follow_symlinks=False)) == _identity(info))
+            overrides = _preset(raw)
+        current = status(support)
+        if overrides and current and current["grant"] == state["grant"]:
+            return dict(prefs, **overrides)
+    except Exception:  # noqa: BLE001 — preserve Mac rendering if a synced preset is unavailable
+        pass
+    return prefs
+
+
 def _media(folder, name, limit):
     with bridge._file(folder, name) as handle:
         size = os.fstat(handle.fileno()).st_size
@@ -134,7 +197,7 @@ def _package(companion, snapshot, prefs, episode):
     state = dict(personal=snapshot, settings=prefs, episodes=[episode], issue="", refreshing=False)
     close = phone.ledger(state, now)
     film = phone.select_film(state, close, now)
-    _check(all(film[key] == prefs[key] for key in ("style", "voice", "music", "length")))
+    _check(all(film[key] == prefs[key] for key in STYLE_FIELDS))
     with bridge._episode(companion.films, film["id"]) as (_, folder, _, saved):
         _check(saved == episode)
         video = _media(folder, "film.mp4", phone.MAX_MOVIE)
@@ -167,7 +230,7 @@ def _previous(folder, state):
     if pending:
         _discard_stage(folder, pending)
     # Never infer ownership from a name, extension, or a parseable brief alone.
-    _check(not (set(os.listdir(folder)) - {".DS_Store", LATEST}))
+    _check(not (set(os.listdir(folder)) - FOLDER_FILES))
     try:
         file = bridge._file(folder, LATEST)
     except FileNotFoundError:
@@ -228,12 +291,7 @@ def _install(folder, previous, data, record, support, state):
 
 
 def _publish(support, state, record, data):
-    path = Path(state["path"])
-    _check(destination(path) == path)
-    with bridge._directory(path) as folder:
-        info = os.fstat(folder)
-        _owner(info, 0o700)
-        _check((info.st_dev, info.st_ino) == (state["device"], state["inode"]))
+    with _shared_folder(state) as folder:
         previous = _previous(folder, state)
         if state["last"] and _order(record) <= _order(state["last"]):
             return

@@ -16,6 +16,8 @@ select the Massive close, then Settings → Morning brief → Daily reminder.
 Choose a time and Save schedule. Rendering starts ten minutes early.
 Making a personal reel manually also updates the folder.
 On iPhone, choose the same private folder in Castle AM. Sync can take time.
+An optional iPhone preset applies to scheduled personal reels only. Choose
+the Mac settings again on your phone to reset it.
 """
 NOTICE = """
 Select a new, empty, unshared folder available in Files on your own iPhone.
@@ -25,6 +27,11 @@ contains the film, cover, holdings, prices and cited headlines. It contains
 no pairing key and has no file-level encryption. A sync provider such as
 iCloud Drive can upload copies. Anyone with access to that folder could read
 them. Check sharing permissions and the account on both devices first.
+
+Saving a preset on iPhone puts MorningStyle.json in this folder. The Mac
+uses its style, voice, music and length on the next scheduled personal reel
+and later mornings. The preset contains no clips or URLs. Saving it starts
+no renders and uses no credits. Scheduling and Astra direction stay under Mac control.
 Turning this off stops future updates. Existing copies stay where they are.
 """
 

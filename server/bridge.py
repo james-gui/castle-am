@@ -474,7 +474,13 @@ class Bridge:
             replay = prefs["edition"] == "replay"
             with self.lock:
                 self.job["phase"] = "Loading replay" if replay else "Checking prices"
+                morning = self.job["trigger"] == "morning" and prefs["edition"] == "personal"
             self._progress(None, 0.02)
+            if morning:
+                # Read once without the job lock. The schedule and saved Mac choices stay intact.
+                from . import phone_publication
+
+                prefs = phone_publication.morning_preferences(self.support, prefs)
             snapshot = market.historical() if replay else self._personal()
             self._progress(None, 0.05)
             _private(self.films)

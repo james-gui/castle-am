@@ -11,6 +11,7 @@ import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from server import bridge, brief, market, phone_publication as sharing
@@ -28,10 +29,16 @@ class PhoneFolder(unittest.TestCase):
         self.folder.mkdir(mode=0o755)
         self.config = self.support / sharing.CONFIG
         self.latest = self.folder / sharing.LATEST
+        self.style = self.folder / sharing.MORNING_STYLE
         state = fixture()
         self.prices = state["personal"]
         self.episode = state["episodes"][0]
         self.prefs = brief.preferences(state["settings"])
+        self.preset = dict(
+            version=1, style=dict(self.prefs["style"], palette=["#123456", "#787878", "#ABCDEF"], pace=1.09),
+            voice="heart" if self.prefs["voice"] == "michael" else "michael",
+            music=not self.prefs["music"], length="quick" if self.prefs["length"] == "full" else "full",
+        )
         stack.enter_context(patch.object(Path, "home", return_value=self.root))
         stack.enter_context(patch.object(bridge, "SUPPORT", self.support))
         stack.enter_context(patch.object(market, "snapshot", return_value=self.prices))
@@ -102,6 +109,9 @@ class PhoneFolder(unittest.TestCase):
         self.assertIsNone(self.status())
         output = self.cli(args, ["SHARE"])
         self.assertIn("no file-level encryption", output)
+        self.assertIn("MorningStyle.json", output)
+        self.assertIn("no clips or URLs", output)
+        self.assertIn("uses no credits", output)
         self.assertIn("Sharing is on", output)
         self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.folder.stat().st_mode & 0o777, 0o700)
@@ -162,6 +172,195 @@ class PhoneFolder(unittest.TestCase):
         sharing.publish(self.app, self.prices, self.prefs, self.episode)
         self.assertEqual(self.latest.read_bytes(), data)
         self.assertEqual(self.status()["result"], "skipped")
+
+    def test_scheduled_personal_style_is_applied_to_the_render_and_package_only(self):
+        self.enable()
+        mac = dict(self.prefs, enabled=True, direct=True, minute=790)
+        self.app.configure(mac)
+        self.style.write_text(json.dumps(self.preset))
+        self.style.chmod(0o644)
+        source = self.style.read_bytes()
+        choices = {key: self.preset[key] for key in sharing.STYLE_FIELDS}
+
+        def render(snapshot, prefs, films, progress):
+            self.episode.update({key: prefs[key] for key in sharing.STYLE_FIELDS})
+            return self.render(snapshot, prefs, films, progress)
+
+        with patch.object(self.app, "render", side_effect=render) as renderer:
+            self.app.tick()
+            self.app.worker.join(timeout=10)
+            self.assertEqual(self.app.job["status"], "ready")
+            renderer.assert_called_once()
+            self.assertEqual(renderer.call_args.args[1], dict(mac, **choices))
+        self.assertEqual(self.status()["result"], "saved")
+        film = json.loads(plistlib.loads(self.latest.read_bytes())["episode"])
+        self.assertEqual({key: film[key] for key in sharing.STYLE_FIELDS}, choices)
+        self.assertEqual(self.style.read_bytes(), source)
+        self.assertEqual(self.style.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.app.state()["settings"], mac)
+        self.assertEqual(json.loads(self.app.path.read_bytes())["settings"], mac)
+        self.assertEqual(sharing.morning_preferences(self.support, mac), dict(mac, **choices))
+        self.style.write_text('{"version":1,"useMac":true}')
+        self.assertEqual(sharing.morning_preferences(self.support, mac), mac)
+        self.assertEqual(sharing._preset(self.style.read_bytes()), {})
+
+    def test_manual_and_replay_jobs_do_not_read_the_phone_preset(self):
+        self.enable()
+        self.style.write_text(json.dumps(self.preset))
+        with patch.object(sharing, "morning_preferences") as read, \
+                patch.object(self.app, "render", wraps=self.render) as renderer:
+            self.run_job()
+            self.assertEqual(renderer.call_args.args[1], self.prefs)
+            replay = dict(self.prefs, edition="replay")
+            with patch.object(market, "historical", return_value=self.prices):
+                self.app.start(replay, trigger="morning")
+                self.app.worker.join(timeout=10)
+                self.assertEqual(self.app.job["status"], "ready")
+            self.assertEqual(renderer.call_args.args[1], replay)
+            read.assert_not_called()
+
+    def test_malformed_preset_does_not_prevent_the_normal_mac_reel_or_export(self):
+        self.enable()
+        mac = dict(self.prefs, enabled=True, minute=790)
+        self.app.configure(mac)
+        invalid = json.dumps(dict(self.preset, direct=True)).encode()
+        self.style.write_bytes(invalid)
+        with patch.object(self.app, "render", wraps=self.render) as renderer:
+            self.app.tick()
+            self.app.worker.join(timeout=10)
+            self.assertEqual(self.app.job["status"], "ready")
+            renderer.assert_called_once()
+            self.assertEqual(renderer.call_args.args[1], mac)
+        self.assertEqual(self.status()["result"], "saved")
+        self.assertTrue(self.latest.is_file())
+        self.assertEqual(self.style.read_bytes(), invalid)
+
+    def test_preset_swapped_while_opening_waits_until_the_next_morning(self):
+        self.enable()
+        self.style.write_text('{"version":1,"useMac":true}')
+        other = self.root / "incoming"
+        other.write_text(json.dumps(self.preset))
+        open_file = bridge._file
+
+        def swap(folder, name):
+            if name == sharing.MORNING_STYLE:
+                other.replace(self.style)
+            return open_file(folder, name)
+
+        with patch.object(bridge, "_file", side_effect=swap):
+            self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs)["style"], self.preset["style"])
+
+    def test_preset_validation_rejects_extra_keys_bad_types_and_unsafe_content(self):
+        self.enable()
+        invalid = [
+            b"not JSON", b"null", b'{"version":1,"version":1,"useMac":true}', b"\xff",
+            b'{"version":1,"useMac":false}', b'{"version":1,"useMac":1}',
+            b'{"version":1,"useMac":true,"music":true}', b'{"version":true,"useMac":true}',
+        ]
+        for key, value in (
+            ("version", 1.0), ("version", True), ("version", 2), ("music", 1), ("music", "true"),
+            ("voice", "../../token"), ("voice", ["michael"]), ("length", False), ("length", "other"),
+            ("enabled", True), ("minute", 300), ("direct", True), ("edition", "replay"), ("useMac", True),
+            ("url", "https://example.invalid/"), ("clip", "file:///private/clip.mov"),
+        ):
+            invalid.append(json.dumps(dict(self.preset, **{key: value})).encode())
+        for key, value in (
+            ("extra", True), ("pace", 2), ("pace", True), ("pace", float("nan")), ("palette", ["#123456"]),
+            ("palette", ["#123456", "#FFFFFF", "/Users/test"]), ("texture", None), ("type", "unsupported"),
+        ):
+            style = dict(self.preset["style"], **{key: value})
+            invalid.append(json.dumps(dict(self.preset, style=style)).encode())
+        for key in self.preset:
+            invalid.append(json.dumps({k: value for k, value in self.preset.items() if k != key}).encode())
+        for key in brief.STYLE_KEYS:
+            style = {k: value for k, value in self.preset["style"].items() if k != key}
+            invalid.append(json.dumps(dict(self.preset, style=style)).encode())
+        for i, raw in enumerate(invalid):
+            with self.subTest(case=i):
+                self.style.write_bytes(raw)
+                with self.assertRaises((TypeError, ValueError)):
+                    sharing._preset(raw)
+                self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+
+    def test_size_permissions_aliases_links_and_nonregular_presets(self):
+        self.enable()
+        raw = json.dumps(self.preset).encode()
+        self.style.write_bytes(raw.ljust(4096))
+        self.style.chmod(0o600)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs)["style"], self.preset["style"])
+        self.style.write_bytes(raw.ljust(4097))
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.write_bytes(raw)
+        self.style.chmod(0o666)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.chmod(0o600)
+        other = self.root / "other"
+        self.style.rename(other)
+        self.style.symlink_to(other)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.unlink()
+        os.link(other, self.style)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.unlink()
+        os.mkfifo(self.style, 0o600)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.unlink()
+        self.style.mkdir()
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.style.rmdir()
+        other.rename(self.folder / "morningstyle.json")
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+
+    def test_unavailable_provider_is_skipped_before_attempting_to_open_the_preset(self):
+        self.enable()
+        self.style.write_text(json.dumps(self.preset))
+        real_stat = os.stat
+
+        def placeholder(path, *args, **kwargs):
+            info = real_stat(path, *args, **kwargs)
+            if path == sharing.MORNING_STYLE:
+                return SimpleNamespace(st_uid=info.st_uid, st_mode=info.st_mode, st_nlink=info.st_nlink,
+                                       st_size=info.st_size, st_flags=sharing.SF_DATALESS)
+            return info
+
+        with patch.object(os, "stat", side_effect=placeholder), patch.object(bridge, "_file", wraps=bridge._file) as opened:
+            self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+            self.assertFalse(any(call.args[1] == sharing.MORNING_STYLE for call in opened.call_args_list))
+
+    def test_unsupported_files_and_changed_folder_block_both_directions(self):
+        self.enable()
+        self.style.write_text(json.dumps(self.preset))
+        original = self.publish()
+        extra = self.folder / "preferences.json"
+        extra.write_text(json.dumps(self.preset))
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.publish(1)
+        self.assertEqual(self.status()["result"], "blocked")
+        self.assertEqual(self.latest.read_bytes(), original)
+        extra.unlink()
+        original_folder = self.root / "moved"
+        self.folder.rename(original_folder)
+        self.folder.symlink_to(original_folder)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.folder.unlink()
+        self.folder.mkdir(mode=0o700)
+        self.style.write_text(json.dumps(self.preset))
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+
+    def test_style_consent_revoked_during_read_does_not_override_mac(self):
+        self.enable()
+        self.style.write_text(json.dumps(self.preset))
+        parse = sharing._preset
+
+        def revoke(raw):
+            sharing.disable(self.support)
+            return parse(raw)
+
+        with patch.object(sharing, "_preset", side_effect=revoke):
+            self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.assertEqual(sharing.morning_preferences(self.support, self.prefs), self.prefs)
+        self.assertTrue(self.style.exists())
 
     def test_replay_cancellation_failure_and_publication_error_are_isolated(self):
         self.enable()
