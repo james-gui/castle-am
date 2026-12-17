@@ -1,6 +1,8 @@
 """Offline checks. No Keychain access or HTTP request is allowed by these tests."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, date, timezone
@@ -45,6 +47,14 @@ def fixture_request(key, endpoint, options):
 
 
 class MarketTests(unittest.TestCase):
+    def test_offline_replay_from_another_directory(self):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(Path(m.__file__).resolve()), "--historical"],
+            cwd=self.folder, capture_output=True, check=True, text=True, timeout=15,
+        )
+        self.assertIn("Historical replay 2025-10-31 8 holdings", result.stdout)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.folder = Path(tmp.name)

@@ -24,6 +24,13 @@ from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
+# A direct launch needs the same sibling modules as "python -m server.market".
+if __name__ == "__main__" and not __package__:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    __package__ = "server"
+
 from .brief import select_report
 
 UTC = timezone.utc
