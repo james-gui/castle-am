@@ -1,0 +1,59 @@
+1
+00:00:00,000 --> 00:00:03,834
+Choose Instagram or any app you open
+before breakfast.
+
+2
+00:00:03,834 --> 00:00:08,509
+Here on the simulator, I’ll run the
+same check by hand in Shortcuts.
+
+3
+00:00:08,533 --> 00:00:11,443
+You finished Friday up $441.
+
+4
+00:00:11,443 --> 00:00:14,600
+How did one stock move more than all
+eight together?
+
+5
+00:00:14,600 --> 00:00:17,228
+You can pause, but you can’t scrub
+ahead.
+
+6
+00:00:17,228 --> 00:00:20,006
+Skipping takes a deliberate five-second
+wait.
+
+7
+00:00:20,006 --> 00:00:24,116
+I quit Castle nine seconds in. Let’s
+run the check again.
+
+8
+00:00:24,133 --> 00:00:27,518
+Same story. Exactly where I left off.
+
+9
+00:00:27,533 --> 00:00:31,763
+Of the remaining six, Meta cost you
+$145.
+
+10
+00:00:31,763 --> 00:00:35,012
+All six together cost you $269.
+
+11
+00:00:35,012 --> 00:00:38,900
+That leaves you with $44,279.
+
+12
+00:00:41,630 --> 00:00:43,609
+Now I’m back in Shortcuts.
+
+13
+00:00:43,609 --> 00:00:47,028
+One more check, and it leaves me alone
+for the day.
