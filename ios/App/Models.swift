@@ -116,6 +116,13 @@ struct Episode: Codable, Identifiable {
   var chapters: [Chapter]
   var replay: Bool { provider != "Massive" }
   var label: String { replay ? "Replay" : "Daily close" }
+  var directionLabel: String {
+    switch director {
+    case "Astra": "Astra camera plan"
+    case "Studio fallback": "Local camera plan (Astra unavailable)"
+    default: "Local camera plan"
+    }
+  }
   var watchTime: String { timeText(duration.rounded(.up)) }
   var localFolder: URL {
     if let url = bundledFolder { return url }

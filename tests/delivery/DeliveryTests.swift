@@ -114,6 +114,13 @@ func film(_ id: String) -> Episode {
   static let today = DeliveryRequest.localDay()
   static func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
   static func main() async {
+    var sample = film("camera")
+    sample.director = "Astra"
+    precondition(sample.directionLabel == "Astra camera plan")
+    sample.director = "Studio"
+    precondition(sample.directionLabel == "Local camera plan")
+    sample.director = "Studio fallback"
+    precondition(sample.directionLabel.contains("Astra unavailable"))
     await coldStart()
     await schedules()
     await editions()

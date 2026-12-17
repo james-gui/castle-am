@@ -471,7 +471,7 @@ struct Transcript: View {
           Text(item.displayTitle).font(.title2.weight(.semibold))
           SmallNote(
             item.label + " · " + dateLabel(item.asOf) + "\n" + item.style.name + " · "
-              + item.director + " direction · " + item.voice.capitalized + " voice")
+              + item.voice.capitalized + " voice · " + item.directionLabel)
           Heading("Transcript")
           ForEach(Array(item.chapters.enumerated()), id: \.offset) { _, chapter in
             Button {
