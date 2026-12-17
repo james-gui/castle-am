@@ -234,6 +234,13 @@ struct ReelPlayer: View {
     preview ? Episode.included : library.all.filter { $0.replay == item.replay }
   }
   var index: Int { playlist.firstIndex(where: { $0.id == item.id }) ?? 0 }
+  private var elapsed: String {
+    movie.done && movie.scrub == nil ? item.watchTime : timeText(movie.current)
+  }
+  private var playbackAction: String {
+    if movie.failed { return "Retry" }
+    return movie.done ? "Replay" : movie.playing ? "Pause" : "Play"
+  }
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 6) {
@@ -250,7 +257,7 @@ struct ReelPlayer: View {
         RoundAction("Share video", "square.and.arrow.up", size: 33) {
           movie.pause()
           export = true
-        }
+        }.disabled(switching || movie.failed)
       }.padding(.horizontal, 9)
       ZStack {
         MovieSurface(player: movie.player)
@@ -277,10 +284,15 @@ struct ReelPlayer: View {
             step(gesture.translation.height < 0 ? 1 : -1)
           }
         )
-        .accessibilityElement().accessibilityLabel(
-          movie.done ? "Replay" : movie.playing ? "Pause" : "Play"
-        )
+        .accessibilityElement().accessibilityLabel(playbackAction)
+        .accessibilityValue(movie.failed ? "This reel could not load." : notice)
         .accessibilityAddTraits(.isButton).accessibilityAction { togglePlayback() }
+        .accessibilityActions {
+          if playlist.count > 1 {
+            Button("Previous reel") { step(-1) }
+            Button("Next reel") { step(1) }
+          }
+        }
       VStack(spacing: 1) {
         GeometryReader { proxy in
           ZStack(alignment: .leading) {
@@ -289,29 +301,35 @@ struct ReelPlayer: View {
               width: max(0, proxy.size.width * movie.progress), height: 4)
             Circle().fill(Color.mintGreen).frame(width: 12, height: 12)
               .offset(x: max(0, proxy.size.width - 12) * movie.progress)
-          }.frame(height: 28).contentShape(Rectangle())
+          }.frame(maxHeight: .infinity).contentShape(Rectangle())
             .gesture(
               DragGesture(minimumDistance: 0).onChanged {
                 movie.drag($0.location.x / max(1, proxy.size.width))
               }.onEnded { _ in movie.release() })
-        }.frame(height: 28)
-          .accessibilityElement().accessibilityLabel("Seek in reel").accessibilityValue(
-            movie.done ? item.watchTime : timeText(movie.current)
-          )
-          .accessibilityAdjustableAction {
-            movie.seek(movie.current + ($0 == .increment ? 5 : -5), resume: movie.playing)
+        }.frame(height: 44)
+          .accessibilityRepresentation {
+            // Expose a numeric range even before the movie has a duration.
+            Slider(
+              value: Binding(
+                get: { movie.progress },
+                set: { movie.seek($0 * movie.duration, resume: movie.intended) })
+            ) { Text("Seek in reel") }
+            .accessibilityHint("\(elapsed) of \(item.watchTime). Adjust by five seconds.")
+            .accessibilityAdjustableAction {
+              movie.seek(movie.current + ($0 == .increment ? 5 : -5), resume: movie.intended)
+            }
           }
+          .disabled(switching || movie.failed)
         HStack(spacing: 7) {
           Button {
             togglePlayback()
           } label: {
             Image(
-              systemName: movie.done
+              systemName: movie.failed || movie.done
                 ? "arrow.counterclockwise" : movie.playing ? "pause.fill" : "play.fill"
-            ).frame(width: 32, height: 42)
-          }.accessibilityLabel(
-            movie.done ? "Replay reel" : movie.playing ? "Pause reel" : "Play reel")
-          Text((movie.done ? item.watchTime : timeText(movie.current)) + " / " + item.watchTime)
+            ).frame(width: 44, height: 44).contentShape(Rectangle())
+          }.accessibilityLabel(playbackAction + " reel").disabled(switching)
+          Text(elapsed + " / " + item.watchTime)
             .font(
               .system(size: 13, weight: .medium)
             ).monospacedDigit().foregroundStyle(Color.labelSoft)
@@ -321,14 +339,15 @@ struct ReelPlayer: View {
             notes = true
           } label: {
             Label("Details", systemImage: "text.alignleft").font(.system(size: 14, weight: .medium))
-              .frame(height: 42)
-          }
+              .frame(height: 44)
+          }.disabled(switching)
           if playlist.count > 1 {
             Button {
               step(1)
             } label: {
-              Image(systemName: "forward.end.fill").frame(width: 39, height: 42)
-            }.accessibilityLabel("Next reel")
+              Image(systemName: "forward.end.fill").frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }.accessibilityLabel("Next reel").disabled(switching)
           }
         }
       }.padding(.horizontal, 19)
@@ -381,6 +400,8 @@ struct ReelPlayer: View {
       }
   }
   func togglePlayback() {
+    guard !switching else { return }
+    notice = ""
     if movie.failed || movie.player.currentItem == nil {
       movie.load(item, at: movie.time)
     } else {
@@ -395,16 +416,16 @@ struct ReelPlayer: View {
     guard !switching, playlist.count > 1 else { return }
     let next = playlist[(index + amount + playlist.count) % playlist.count]
     remember()
+    notice = ""
     switching = true
     movie.pause()
     Task {
       defer { switching = false }
       do {
         _ = try await Companion.download(next, video: true)
-        guard preview || library.playback != nil else { return }
-        notice = ""
+        guard movie.player.currentItem != nil, preview || library.playback != nil else { return }
         item = next
-        movie.load(next)
+        movie.load(next, autoplay: phase == .active)
       } catch { notice = Companion.message(error) }
     }
   }

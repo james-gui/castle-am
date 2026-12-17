@@ -191,15 +191,23 @@ struct Balance: View {
               cursor = Int((CGFloat(max(0, series.count - 1)) * f).rounded())
             }.onEnded { _ in cursor = nil }
           )
-          .accessibilityElement()
-          .accessibilityLabel("Closing prices, " + range.detail)
-          .accessibilityValue(hidden ? "Hidden" : timeLabel + ", " + money(selected))
-          .accessibilityAdjustableAction { dir in
-            switch dir {
-            case .decrement: cursor = max(0, end - 1)
-            case .increment: cursor = end < series.count - 1 ? end + 1 : nil
-            @unknown default: break
-            }
+          .accessibilityRepresentation {
+            // The adjustable value is the position in the series. Only the label can contain money.
+            let last = max(0, series.count - 1)
+            let title =
+              "Closing prices, " + timeLabel + ", " + (hidden ? "Hidden" : money(selected))
+            Slider(
+              value: Binding(
+                get: { Double(end) },
+                set: { value in
+                  guard value.isFinite else { return }
+                  let index = Int(min(Double(last), max(0, value.rounded())))
+                  cursor = index < last ? index : nil
+                }),
+              in: 0...Double(max(1, last)), step: 1
+            ) { Text(title) }
+            .accessibilityHint("Adjust by one trading day.")
+            .disabled(last == 0)
           }
       }.frame(height: height).padding(.horizontal, -9).padding(.top, 15).padding(.bottom, 10)
       HStack(spacing: 3) {
