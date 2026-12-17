@@ -1,0 +1,5 @@
+# Python 3.12. The full-precision Kokoro weights live outside the repository.
+kokoro-onnx==0.6.1
+onnxruntime==1.32.0
+numpy==2.5.5
+scipy==1.18.1

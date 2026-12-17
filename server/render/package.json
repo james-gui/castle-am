@@ -1,0 +1,12 @@
+{
+  "name": "castle-am-studio",
+  "private": true,
+  "type": "module",
+  "description": "Local animation assets and renderer",
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

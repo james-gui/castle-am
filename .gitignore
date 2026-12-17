@@ -12,3 +12,12 @@ xcuserdata/
 *.xcuserstate
 *.xcarchive
 *.ipa
+# Castle's private cache and local credentials
+.castle/
+*.key
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+*.xcresult/
+server/render/dist/
