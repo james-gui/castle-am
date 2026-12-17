@@ -36,9 +36,7 @@ struct SettingsView: View {
           }
         }.padding(15).tile()
         if !library.connected {
-          SmallNote(
-            "Start Run Castle.command on your Mac to make reels. The included replays and local style analysis work offline."
-          )
+          SmallNote(Companion.offline)
         }
         VStack(alignment: .leading, spacing: 13) {
           Heading("Preferences")
@@ -102,6 +100,9 @@ struct EditionSheet: View {
   @EnvironmentObject private var library: Library
   @Environment(\.dismiss) private var dismiss
   @State private var message = ""
+  @State private var requested = false
+  @State private var starting = false
+  private var busy: Bool { starting || library.refreshing }
   var body: some View {
     VStack(spacing: 0) {
       SheetTop("Market data")
@@ -117,23 +118,28 @@ struct EditionSheet: View {
           option(
             "replay", "Amazon earnings", "Replay  ·  " + dateLabel(Market.sample.asOf),
             icon: "clock.arrow.circlepath")
-          if library.personal?.stale == true {
-            SmallNote(library.personal?.notice ?? "Showing saved prices.")
+          if !message.isEmpty {
+            SmallNote(message)
+          } else if !busy
+            && (requested || library.personal?.stale == true || !library.issue.isEmpty)
+          {
+            SmallNote(library.marketCheckSummary)
           }
-          if !library.issue.isEmpty { SmallNote(library.issue) }
-          if !message.isEmpty { SmallNote(message) }
           Button {
+            starting = true
+            requested = true
+            message = ""
             Task {
+              defer { starting = false }
               await library.sync()
               guard library.connected else {
                 message = Companion.offline
                 return
               }
-              await library.refreshPrices()
-              message = "The latest available close will appear here when the check finishes."
+              message = await library.refreshPrices() ?? ""
             }
           } label: {
-            if library.refreshing {
+            if busy {
               HStack {
                 ProgressView()
                 Text("Checking Massive…")
@@ -141,7 +147,13 @@ struct EditionSheet: View {
             } else {
               Label("Refresh prices & news", systemImage: "arrow.clockwise")
             }
-          }.buttonStyle(ActionStyle(filled: false)).disabled(library.refreshing)
+          }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
+            .task(id: library.refreshing) {
+              while library.refreshing && !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                await library.sync()
+              }
+            }
           SmallNote(
             "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator."
           )

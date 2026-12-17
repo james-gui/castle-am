@@ -261,16 +261,30 @@ final class Library: ObservableObject {
       }
     }
   }
-  func refreshPrices() async {
-    guard !refreshing else { return }
+  var marketCheckSummary: String {
+    if !connected { return Companion.offline }
+    if !issue.isEmpty { return issue }
+    guard let personal else { return "No market close is available yet. Try again in a minute." }
+    if personal.stale {
+      return personal.notice.isEmpty ? "Showing the last saved close." : personal.notice
+    }
+    let count = personal.news.count
+    return "Checked " + dateLabel(personal.asOf) + " close  ·  \(count) "
+      + (count == 1 ? "article" : "articles")
+  }
+  @discardableResult func refreshPrices() async -> String? {
+    guard !refreshing else { return nil }
     do {
       refreshing = true
       try await Service.post("refresh", [String: String]())
-      announce("Checking prices and news")
+      // A state request made before POST can contain the old close and idle status.
+      if let fetching { await fetching.value }
       await sync()
+      return connected ? nil : Companion.offline
     } catch {
       refreshing = false
-      announce(Companion.message(error))
+      if error is URLError || (error as? Companion.Failure)?.code == "offline" { connected = false }
+      return Companion.message(error)
     }
   }
   func generate(autoplay: Bool = false) {

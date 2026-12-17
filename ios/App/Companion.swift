@@ -25,8 +25,17 @@ enum Companion {
   static let directory = URL.applicationSupportDirectory.appending(
     path: "Castle", directoryHint: .isDirectory)
   static let tokenFile = directory.appending(path: "token")
-  static let offline =
-    "Open the Castle companion on your Mac to generate new reels. Saved reels still play offline."
+  #if targetEnvironment(simulator)
+    static let offline =
+      "Open Run Castle.command on your Mac to reconnect. Saved reels still play offline."
+    static let previewNote =
+      "Watch the included style sample. To make your own reel, open Run Castle.command on your Mac."
+  #else
+    static let offline =
+      "This device plays saved replays. New reels and market updates require the paired iPhone simulator on a Mac."
+    static let previewNote =
+      "This device plays the included style sample. Create custom reels in the paired simulator on a Mac."
+  #endif
   static let session: URLSession = {
     let cfg = URLSessionConfiguration.ephemeral
     cfg.httpAdditionalHeaders = ["Accept": "application/json"]
@@ -56,7 +65,7 @@ enum Companion {
       return req
     #else
       throw Failure(
-        error: "This build uses the on-device replay. New renders run in the paired Mac simulator.",
+        error: offline,
         code: "offline")
     #endif
   }

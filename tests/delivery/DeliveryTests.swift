@@ -29,8 +29,12 @@ final class Memory {
   static var reject = false
   static var saveError: Companion.Failure?
   static var readDelay = 0, postDelay = 0, downloadDelay = 0
+  static var refreshing = false
+  static var issue = ""
   static func reset() {
     defaults = Memory()
+    refreshing = false
+    issue = ""
     morning = nil
     latest = nil
     personal = nil
@@ -55,7 +59,7 @@ final class Memory {
       stateReads += 1
       let response = Companion.State(
         personal: personal, settings: settings, episodes: films,
-        job: latest, morningJob: morning, refreshing: false, issue: "")
+        job: latest, morningJob: morning, refreshing: refreshing, issue: issue)
       try await Task.sleep(for: .milliseconds(readDelay))
       if reject { throw URLError(.notConnectedToInternet) }
       return response as! T
@@ -68,6 +72,12 @@ final class Memory {
     }
   }
   static func post<T: Encodable>(_ path: String, _ value: T) async throws {
+    if path == "refresh" {
+      if reject { throw URLError(.notConnectedToInternet) }
+      if let saveError { throw saveError }
+      refreshing = true
+      return
+    }
     precondition(path == "settings")
     postCount += 1
     inFlight += 1
@@ -107,11 +117,38 @@ func film(_ id: String) -> Episode {
     await coldStart()
     await schedules()
     await editions()
+    await priceCheck()
     await failureAndCancellation()
     await lifecycle()
     await handoff()
     await shortcut()
     print("Passed offline delivery checks")
+  }
+  static func priceCheck() async {
+    Stub.reset()
+    Stub.readDelay = 50
+    let library = Library()
+    let earlier = Task { await library.sync() }
+    await wait(10)
+    let error = await library.refreshPrices()
+    await earlier.value
+    precondition(error == nil && library.connected && library.refreshing && Stub.stateReads == 2)
+    Stub.refreshing = false
+    var fresh = Market.sample
+    fresh.provider = "Massive"
+    Stub.personal = fresh
+    await library.sync()
+    precondition(!library.refreshing && library.marketCheckSummary.contains(dateLabel(fresh.asOf)))
+    Stub.issue = "Using saved prices"
+    await library.sync()
+    precondition(library.marketCheckSummary == Stub.issue)
+    Stub.saveError = Companion.Failure(error: "Try again later", code: "rate_limit")
+    let limited = await library.refreshPrices()
+    precondition(limited == "Try again later" && library.connected && !library.refreshing)
+    Stub.reject = true
+    let disconnected = await library.refreshPrices()
+    precondition(disconnected == Companion.offline && !library.connected && library.personal != nil)
+    print("market refresh, stale status, retry and disconnected cache passed")
   }
   static func coldStart() async {
     Stub.reset()

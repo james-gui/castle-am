@@ -14,6 +14,7 @@ struct Studio: View {
     Array(library.references.filter { $0.enabled && !$0.failed }.prefix(5))
   }
   private var profile: String { library.activeMix ? "My mix" : style.name }
+  private var preview: Episode? { Episode.included.first { $0.style.look == style.look } }
   var body: some View {
     VStack(spacing: 0) {
       SheetTop("New reel")
@@ -86,7 +87,7 @@ struct Studio: View {
             )
             .font(.footnote).foregroundStyle(Color.labelSoft)
             Spacer()
-            if let demo = Episode.included.first(where: { $0.style.look == style.look }) {
+            if library.connected, let demo = preview {
               Button {
                 sample = demo
               } label: {
@@ -149,11 +150,12 @@ struct Studio: View {
           }.padding(.top, -12)
           if let error = library.generationError {
             SmallNote(error)
-          } else if !library.connected {
-            SmallNote(Companion.offline)
           }
         }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
       }.scrollIndicators(.hidden)
+      if !library.connected && !library.running {
+        SmallNote(Companion.previewNote).padding(.horizontal, 20).padding(.top, 8)
+      }
       Button {
         if library.running {
           dismiss()
@@ -163,13 +165,14 @@ struct Studio: View {
           library.generate()
           dismiss()
         } else {
-          Task { await library.sync() }
+          sample = preview
         }
       } label: {
         if library.running {
           Text("View progress")
         } else if !library.connected {
-          Text("Check connection")
+          Label("Play sample", systemImage: "play.fill")
+            .accessibilityLabel("Play \(style.name) sample")
         } else {
           Text("Create reel")
         }

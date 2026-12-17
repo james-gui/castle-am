@@ -225,7 +225,14 @@ struct Portfolio: View {
     }.scrollIndicators(.hidden)
       .refreshable {
         await library.sync()
-        if !book.replay && library.connected { await library.refreshPrices() }
+        if !book.replay && library.connected {
+          if let error = await library.refreshPrices() {
+            library.announce(error)
+          } else {
+            library.announce(
+              library.refreshing ? "Checking prices and news" : library.marketCheckSummary)
+          }
+        }
       }
       .sheet(
         isPresented: $showImpact,
