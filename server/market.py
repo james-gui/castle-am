@@ -278,12 +278,7 @@ def historical():
 
 # Published full NYSE closures. An unscheduled closure or missing observation is
 # shown as stale until we can prove the data covers the requested trading day.
-_HOLIDAYS = {
-    2025: "0101 0109 0120 0217 0418 0526 0619 0704 0901 1127 1225",
-    2026: "0101 0119 0216 0403 0525 0619 0703 0907 1126 1225",
-    2027: "0101 0118 0215 0326 0531 0618 0705 0906 1125 1224",
-    2028: "0117 0221 0414 0529 0619 0704 0904 1123 1225",
-}
+_HOLIDAYS = frozenset(json.loads((ROOT / "exchange-closures.json").read_text(encoding="utf-8")))
 
 
 def _last_close(now):
@@ -295,7 +290,7 @@ def _last_close(now):
 
 
 def _session_on_or_before(target):
-    while target.weekday() >= 5 or target.strftime("%m%d") in _HOLIDAYS.get(target.year, "").split():
+    while target.weekday() >= 5 or target.isoformat() in _HOLIDAYS:
         target -= timedelta(days=1)
     return target
 

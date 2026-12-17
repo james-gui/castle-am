@@ -4,7 +4,7 @@ set -eu
 cd "${0:A:h}/../.."
 build=$(mktemp -d "${TMPDIR:-/tmp}/castle-delivery.XXXXXXXX")
 trap 'rm -rf -- "$build"' EXIT
-cp server/replay.json "$build/replay.json"
+cp server/replay.json server/exchange-closures.json "$build/"
 cp ios/Reels/morning/episode.json "$build/episode.json"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
   -parse-as-library -D CASTLE_DELIVERY_TESTS ios/Shared/Inbox.swift \

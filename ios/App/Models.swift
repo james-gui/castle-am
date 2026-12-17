@@ -19,6 +19,33 @@ struct Market: Codable {
   var priceSource: String
   var replay: Bool { provider != "Massive" }
 
+  // A simulator can launch offline with a snapshot saved by an older companion.
+  private static let closures: Set<String>? = {
+    guard let url = Bundle.main.url(forResource: "exchange-closures", withExtension: "json"),
+      let data = try? Data(contentsOf: url)
+    else { return nil }
+    return try? JSONDecoder().decode(Set<String>.self, from: data)
+  }()
+  var hasDailyCloses: Bool {
+    if replay { return true }
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withFullDate]
+    iso.timeZone = .gmt
+    guard let closures = Self.closures, dates.suffix(2).elementsEqual([previousDate, asOf]),
+      let close = iso.date(from: asOf), iso.string(from: close) == asOf
+    else { return false }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    func closed(_ date: Date) -> Bool {
+      let weekday = calendar.component(.weekday, from: date)
+      return weekday == 1 || weekday == 7 || closures.contains(iso.string(from: date))
+    }
+    guard !closed(close) else { return false }
+    var prior = close.addingTimeInterval(-86400)
+    while closed(prior) { prior.addTimeInterval(-86400) }
+    return iso.string(from: prior) == previousDate
+  }
+
   static let sample: Market = {
     guard let file = Bundle.main.url(forResource: "replay", withExtension: "json"),
       let data = try? Data(contentsOf: file),

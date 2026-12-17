@@ -117,6 +117,7 @@ func film(_ id: String) -> Episode {
     await coldStart()
     await schedules()
     await editions()
+    await cachedCloses()
     await priceCheck()
     await failureAndCancellation()
     await lifecycle()
@@ -161,6 +162,26 @@ func film(_ id: String) -> Episode {
     await wait(30)
     precondition(Stub.created.first?.style == library.references.combined)
     print("standby and disabled references, preset switching and rendered mix passed")
+  }
+  static func cachedCloses() async {
+    Stub.reset()
+    var market = Market.sample
+    market.provider = "Massive"
+    market.asOf = "2026-07-06"
+    market.previousDate = "2026-07-02"
+    market.dates = [market.previousDate, market.asOf]
+    Library.save(market, "market")
+    let offline = Library()
+    precondition(offline.personal?.asOf == market.asOf)
+    market.previousDate = "2026-07-01"
+    market.dates[0] = market.previousDate
+    Stub.personal = market
+    await offline.sync()
+    precondition(offline.personal?.previousDate == "2026-07-02" && !offline.issue.isEmpty)
+    precondition(Library().personal?.previousDate == "2026-07-02")
+    Library.save(market, "market")
+    precondition(Library().current.replay)
+    print("holiday cache retained and skipped-session updates rejected")
   }
   static func priceCheck() async {
     Stub.reset()

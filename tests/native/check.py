@@ -24,7 +24,7 @@ REELS = {"morning": "dimensional", "arcade": "pixel", "noir": "ink", "tape": "ed
 
 def stage_files(stage, bundle):
     # Only copy the licensed fixtures. Never enumerate an installed app's storage.
-    files = [Path("replay.json"), Path("replay.LICENSE")]
+    files = [Path("replay.json"), Path("replay.LICENSE"), Path("exchange-closures.json")]
     files += [Path("VoiceSamples", f"{voice}.m4a") for voice in ("heart", "michael")]
     files += [Path("Reels", name, f) for name in REELS for f in ("episode.json", "film.mp4", "cover.jpg")]
     for relative in files:

@@ -77,7 +77,7 @@ final class Library: ObservableObject {
     options = Self.read("options") ?? Options()
     references = Self.read("references") ?? []
     activeMix = defaults.bool(forKey: "activeMix")
-    personal = Self.read("market")
+    if let saved: Market = Self.read("market"), saved.hasDailyCloses { personal = saved }
     films = Self.read("films") ?? []
     morningJob = Self.read("morningJob")
     usePrivacy = defaults.bool(forKey: "privacy")
@@ -225,7 +225,8 @@ final class Library: ObservableObject {
     do {
       let state: Companion.State = try await Service.get("state", timeout: 4)
       connected = true
-      if let market = state.personal {
+      let invalidClose = state.personal?.hasDailyCloses == false
+      if let market = state.personal, !invalidClose {
         personal = market
         Self.save(market, "market")
       }
@@ -236,7 +237,7 @@ final class Library: ObservableObject {
         Task { _ = try? await Service.download(item, video: true) }
       }
       refreshing = state.refreshing
-      issue = state.issue
+      issue = invalidClose ? "Missing a trading close. Refresh prices on your Mac." : state.issue
       morningJob = state.morningJob?.trigger == "morning" ? state.morningJob : nil
       if let morningJob {
         Self.save(morningJob, "morningJob")
