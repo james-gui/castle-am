@@ -6,7 +6,7 @@ import Foundation
 struct MorningCheckIntent: AppIntent {
   static let title: LocalizedStringResource = "Check morning brief"
   static let description = IntentDescription(
-    "Open one Castle reel during your morning window. Later opens stay in the selected app."
+    "Play or resume this morning’s reel. Once you finish, later opens stay in the selected app."
   )
   static let openAppWhenRun = false
   #if compiler(>=6.2)
@@ -59,10 +59,11 @@ struct OpenMorningReelIntent: AppIntent {
   }
 
   @MainActor func perform() async throws -> some IntentResult {
-    guard let token, (try? MorningGate.device.consume(token)) == true else { return .result() }
+    guard let token, let pass = try? MorningGate.device.start(token) else { return .result() }
     let visit = MorningVisit(
       destination: app.flatMap(ReturnApp.init(rawValue:)) ?? .previous,
-      autoReturn: UserDefaults.standard.bool(forKey: MorningVisit.autoKey))
+      autoReturn: UserDefaults.standard.object(forKey: MorningVisit.autoKey) as? Bool ?? true,
+      pass: pass)
     CastleLaunch.shared.pending = .morning(visit)
     return .result()
   }

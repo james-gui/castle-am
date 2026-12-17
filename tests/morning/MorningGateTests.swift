@@ -1,5 +1,18 @@
 import Foundation
 
+// Exercise the original one-step acceptance cases through the production
+// two-step contract. An intent alone must never be able to close a day.
+extension MorningGate {
+  fileprivate func consume(_ nonce: String, at now: Date, in zone: TimeZone) throws -> Bool {
+    guard let pass = try start(nonce, at: now, in: zone) else { return false }
+    return try finish(pass, at: now, in: zone)
+  }
+
+  fileprivate func handledToday(at now: Date, in zone: TimeZone) throws -> Bool {
+    try status(at: now, in: zone) != .unclaimed
+  }
+}
+
 private struct Problem: Error, CustomStringConvertible {
   let description: String
   init(_ message: String) { description = message }
@@ -36,6 +49,9 @@ struct MorningGateTests {
     defer { try? FileManager.default.removeItem(at: root) }
     try windows(root.appendingPathComponent("window"))
     try lifecycle(root.appendingPathComponent("lifecycle"))
+    try playback(root.appendingPathComponent("playback"))
+    try handoffs(root.appendingPathComponent("handoffs"))
+    try boundaries(root.appendingPathComponent("boundaries"))
     try clocks(root.appendingPathComponent("clock"))
     try failures(root.appendingPathComponent("failure"))
     try await cancellation(root.appendingPathComponent("cancel"))
@@ -44,6 +60,125 @@ struct MorningGateTests {
       try processes(root.appendingPathComponent("processes"))
     #endif
     print("MorningGate tests passed")
+  }
+
+  static func playback(_ folder: URL) throws {
+    let gate = MorningGate(directory: folder)
+    try gate.save(on)
+    let token = try gate.claim(at: now, in: la)!
+    try check(gate.pending(at: now, in: la) == nil)
+    let first = try gate.start(token, at: now, in: la)!
+    try check(first == MorningPass(token: token, filmID: nil, seconds: 0))
+    try check(gate.status(at: now, in: la) == .unfinished)
+    try check(gate.start(token, at: now, in: la) == nil)
+    try check(gate.claim(at: now, in: la) == nil)
+    for id in ["", "../secret", "file://path", String(repeating: "a", count: 65)] {
+      try gate.checkpoint(first, filmID: id, seconds: 1, at: now, in: la)
+    }
+    for invalid in [Double.nan, .infinity, -1, 3601] {
+      try gate.checkpoint(first, filmID: "other", seconds: invalid, at: now, in: la)
+    }
+    try check(gate.pending(at: now, in: la) == first)
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 0, at: now, in: la)
+    try gate.checkpoint(first, filmID: "other", seconds: 20, at: now + 1, in: la)
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 8.5, at: now + 10, in: la)
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 22, at: now + 9, in: la)
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 3, at: now + 11, in: la)
+    let reopen = MorningGate(directory: folder)
+    let saved = MorningPass(token: token, filmID: "tape_1", seconds: 8.5)
+    try check(reopen.pending(at: now + 11, in: ny) == saved)
+    try check(!reopen.finish(first, at: now + 9, in: la))
+    try check(reopen.claim(at: now + 9, in: la) == nil)
+
+    let resume = try reopen.claim(at: now + 12, in: ny)!
+    try check(reopen.claim(at: now + 12.1, in: la) == nil)
+    // A background checkpoint may arrive after issuing the resume nonce.
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 10.25, at: now + 12.2, in: la)
+    let second = try reopen.start(resume, at: now + 12.3, in: la)!
+    try check(second == MorningPass(token: resume, filmID: "tape_1", seconds: 10.25))
+    try check(second.token != first.token)
+    try check(reopen.start(resume, at: now + 13, in: la) == nil)
+    try check(!gate.finish(first, at: now + 14, in: la))
+    try check(!gate.skip(first, at: now + 14, in: la))
+    try gate.checkpoint(first, filmID: "tape_1", seconds: 60, at: now + 14, in: la)
+    try check(gate.pending(at: now + 14, in: la) == second)
+    let last = try gate.claim(at: now + 15, in: la)!
+    try check(gate.finish(second, at: now + 16, in: la))
+    try check(!gate.finish(second, at: now + 17, in: la))
+    try check(!gate.skip(second, at: now + 17, in: la))
+    try check(gate.start(last, at: now + 17, in: la) == nil)
+    try check(reopen.claim(at: now + 18, in: la) == nil)
+    try check(reopen.pending(at: now + 18, in: la) == nil)
+    try check(reopen.status(at: now + 18, in: la) == .consumed)
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    try check(files.sorted() == ["2026-5-10.consumed", "window.json"])
+    print("Pinned progress, cold resume, late checkpoints, stale players and finish passed")
+  }
+
+  static func handoffs(_ folder: URL) throws {
+    let gate = MorningGate(directory: folder)
+    try gate.save(on)
+    for i in 0..<4 {
+      let date = now + Double(i) * 86400
+      let token = try gate.claim(at: date, in: la)!
+      let first = try gate.start(token, at: date, in: la)!
+      let next = try gate.claim(at: date + 0.001, in: la)!
+      switch i {
+      case 0:
+        try check(gate.claim(at: date + 180, in: la) == nil)
+        try check(gate.start(next, at: date + 180, in: la) == nil)
+        try check(gate.start(next, at: date + 30, in: la) == nil)
+        try check(gate.pending(at: date + 180, in: la) == first)
+        try check(gate.finish(first, at: date + 181, in: la))
+      case 1:
+        try gate.skipToday(at: date + 1, in: la)
+      case 2:
+        try check(gate.skip(first, at: date + 1, in: la))
+      default:
+        try gate.save(MorningWindow())
+        try check(gate.pending(at: date + 1, in: la) == nil)
+        try gate.save(on)
+        try check(gate.start(next, at: date + 1, in: la) == nil)
+        try check(gate.pending(at: date + 2, in: la) == first)
+        try check(gate.skip(first, at: date + 2, in: la))
+      }
+      try check(gate.start(next, at: date + 3, in: la) == nil)
+      try check(gate.claim(at: date + 300, in: la) == nil)
+      try check(!gate.finish(first, at: date + 300, in: la))
+      try gate.checkpoint(first, filmID: "tape", seconds: 2, at: date + 300, in: la)
+      try check(gate.pending(at: date + 300, in: la) == nil)
+      try check(gate.status(at: date + 300, in: la) == (i == 0 ? .consumed : .skipped))
+    }
+    print("Immediate return, failed handoffs, manual recovery, edits and skips passed")
+  }
+
+  static func boundaries(_ folder: URL) throws {
+    let gate = MorningGate(directory: folder)
+    try gate.save(on)
+    let token = try gate.claim(at: now, in: la)!
+    let first = try gate.start(token, at: now, in: la)!
+    let noonNY = date("2026-05-10T16:00:00Z")
+    try check(gate.claim(at: noonNY, in: ny) == nil)
+    let next = try gate.claim(at: noonNY, in: la)!
+    try check(gate.start(next, at: noonNY, in: ny) == nil)
+    try check(gate.start(next, at: noonNY, in: la) == nil)
+    try check(gate.pending(at: noonNY, in: ny) == first)
+    try check(gate.finish(first, at: noonNY, in: ny))
+
+    try gate.save(MorningWindow(enabled: true, startMinute: 60, endMinute: 120))
+    let repeatHour = date("2026-11-01T08:30:00Z")
+    let morning = try gate.claim(at: repeatHour, in: la)!
+    let pass = try gate.start(morning, at: repeatHour, in: la)!
+    try gate.checkpoint(pass, filmID: "noir", seconds: 3, at: repeatHour + 3, in: la)
+    let repeated = try gate.claim(at: repeatHour + 3600, in: la)!
+    let resumed = try gate.start(repeated, at: repeatHour + 3600, in: la)!
+    try check(resumed.seconds == 3 && resumed.filmID == "noir")
+    try check(gate.pending(at: repeatHour + 86400, in: la) == nil)
+    try check(!gate.finish(resumed, at: repeatHour + 86400, in: la))
+    try check(!gate.skip(resumed, at: repeatHour + 86400, in: la))
+    try check(gate.claim(at: repeatHour + 86400, in: la) == nil)  // 00:30 after fall-back.
+    try check(gate.claim(at: repeatHour + 25 * 3600, in: la) != nil)
+    print("Window boundaries, explicit continuation, time zone, DST and day rollover passed")
   }
 
   static func windows(_ folder: URL) throws {
@@ -199,7 +334,44 @@ struct MorningGateTests {
       try MorningGate(directory: folder).consume(issued[0], at: now, in: la) ? "ok" : nil
     }
     try check(accepted.count == 1)
-    print("100 concurrent claims and 100 redemptions produced one winner each")
+    let gate = MorningGate(directory: folder)
+    let day = now + 86400
+    let token = try gate.claim(at: day, in: la)!
+    let original = try gate.start(token, at: day, in: la)!
+    let resumed = try await race {
+      guard let nonce = try gate.claim(at: day + 1, in: la) else { return nil }
+      return try gate.start(nonce, at: day + 1, in: la)?.token
+    }
+    try check(resumed.count == 1)
+    let current = try gate.pending(at: day + 1, in: la)!
+    try check(current.token == resumed[0])
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for i in 1...100 {
+        group.addTask {
+          let pass = i.isMultiple(of: 2) ? original : current
+          try gate.checkpoint(pass, filmID: "noir", seconds: Double(i), at: day + 101, in: la)
+        }
+      }
+      try await group.waitForAll()
+    }
+    try check(gate.pending(at: day + 101, in: la)?.seconds == 99)
+    let completed = try await race {
+      try gate.finish(current, at: day + 102, in: la) ? "ok" : nil
+    }
+    try check(completed.count == 1)
+    // Whichever action acquires the record first owns the day. A background
+    // callback cannot retire the new pass or resurrect a finished day.
+    let tomorrow = day + 86400
+    let first = try gate.claim(at: tomorrow, in: la)!
+    let old = try gate.start(first, at: tomorrow, in: la)!
+    let next = try gate.claim(at: tomorrow + 1, in: la)!
+    async let switched = gate.start(next, at: tomorrow + 2, in: la)
+    async let finished = gate.finish(old, at: tomorrow + 2, in: la)
+    let (handoff, end) = try await (switched, finished)
+    try check((handoff == nil) == end)
+    try check(gate.status(at: tomorrow + 3, in: la) == (end ? .consumed : .unfinished))
+    try check(gate.pending(at: tomorrow + 3, in: la) == handoff)
+    print("Concurrent claims, redemptions, resumes, progress and finish passed across 100 tasks")
   }
 
   #if os(macOS)
@@ -208,6 +380,10 @@ struct MorningGateTests {
       let gate = MorningGate(directory: URL(fileURLWithPath: arguments[2]))
       if arguments.count == 3 {
         if let token = try gate.claim(at: now, in: la) { print(token) }
+      } else if arguments[3] == "resume" {
+        if let token = try gate.claim(at: now + 86401, in: la) { print(token) }
+      } else if arguments[3] == "start" {
+        if let pass = try gate.start(arguments[4], at: now + 86401, in: la) { print(pass.token) }
       } else if try gate.consume(arguments[3], at: now, in: la) { print("accepted") }
     }
 
@@ -238,7 +414,15 @@ struct MorningGateTests {
       let issued = try run([])
       try check(issued.count == 1)
       try check(run(issued) == ["accepted"])
-      print("Eight independent processes produced one claim and one redemption")
+      let gate = MorningGate(directory: folder)
+      let token = try gate.claim(at: now + 86400, in: la)!
+      let pass = try gate.start(token, at: now + 86400, in: la)!
+      try gate.checkpoint(pass, filmID: "noir", seconds: 0.75, at: now + 86400.75, in: la)
+      let resumed = try run(["resume"])
+      try check(resumed.count == 1)
+      try check(run(["start"] + resumed) == resumed)
+      try check(gate.pending(at: now + 86402, in: la)?.seconds == 0.75)
+      print("Eight independent processes produced one winner per claim, start and resume")
     }
   #endif
 }

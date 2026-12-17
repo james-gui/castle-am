@@ -20,7 +20,7 @@ struct MorningRedirectSettings: View {
   @EnvironmentObject private var library: Library
   @Environment(\.scenePhase) private var phase
   @AppStorage(MorningVisit.returnKey) private var destination: ReturnApp = .previous
-  @AppStorage(MorningVisit.autoKey) private var automatic = false
+  @AppStorage(MorningVisit.autoKey) private var automatic = true
   @State private var window = MorningWindow()
   @State private var choice = WindowChoice.morning
   @State private var status = MorningGate.Status.unclaimed
@@ -33,12 +33,12 @@ struct MorningRedirectSettings: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
           Text(
-            "Watch one portfolio reel before your first scroll. After that, your apps open as usual."
+            "Finish one reel before your first scroll. If you leave early, the next app on your list brings you back where you left off."
           )
           .font(.subheadline).foregroundStyle(Color.labelSoft).lineSpacing(3)
           VStack(spacing: 0) {
             Toggle(
-              "Once a day",
+              "Watch before scrolling",
               isOn: Binding(
                 get: { window.enabled },
                 set: { enabled in
@@ -87,10 +87,10 @@ struct MorningRedirectSettings: View {
             }.font(.system(size: 16, weight: .medium)).padding(.horizontal, 16).tile(17)
             SmallNote(
               destination == .previous
-                ? "Swipe along the bottom edge to go back. For automatic return, select an app here or pass its name in Shortcuts."
+                ? "Choose an app or pass its name from Shortcuts to switch back when the reel ends. Other apps use the app switcher."
                 : automatic
                   ? "When your reel ends, you have three seconds to cancel the switch back to \(destination.label)."
-                  : "Tap \(destination.label) in the player to switch back, even before the reel ends."
+                  : "The button to return to \(destination.label) appears once you finish the reel."
             )
           }
           VStack(spacing: 10) {
@@ -135,15 +135,19 @@ struct MorningRedirectSettings: View {
     case .unclaimed:
       HStack(spacing: 8) {
         Image(systemName: "sunrise").foregroundStyle(Color.mintGreen)
-        Text("Requires Shortcuts").font(.subheadline)
-        Spacer()
-        Button("Skip today") {
-          do {
-            try MorningGate.device.skipToday()
-            refreshStatus()
-          } catch { issue = "Couldn’t skip today. Try again." }
-        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.mintGreen).frame(minHeight: 44)
+        Text("App selection happens in Shortcuts.").font(.subheadline)
       }
+    case .unfinished:
+      Button {
+        if let pass = try? MorningGate.device.pending() {
+          let visit = MorningVisit(destination: destination, autoReturn: automatic, pass: pass)
+          Task { await library.beginVisit(visit) }
+        } else {
+          refreshStatus()
+        }
+      } label: {
+        Label("Continue morning reel", systemImage: "play.fill")
+      }.buttonStyle(ActionStyle(filled: false))
     case .claimed:
       SmallNote(
         "Shortcuts checked today but Castle didn’t open. Check the action’s Open When Run setting. Use Preview reel to watch now."
@@ -222,8 +226,8 @@ private struct MorningSetup: View {
           SmallNote(
             "Your iPhone controls which apps trigger Castle. Set this up once on this device.")
           step(
-            "1", "Turn on Once a day",
-            "In Castle, pick a time window. Choose a return app if you’d like a back button.")
+            "1", "Turn on Watch before scrolling",
+            "Pick a time window in Castle. For a single app, choose it under Return to.")
           step(
             "2", "Choose your apps",
             "In Shortcuts, open Automation, tap + and choose App. Select Instagram or any apps you like."
@@ -234,7 +238,7 @@ private struct MorningSetup: View {
             "Create a blank shortcut and add Castle AM’s Check morning brief action. Leave Open When Run on if shown, then save."
           )
           SmallNote(
-            "For several apps, add Get Current App first and pass its name to App name. Unknown apps use the app switcher. Leave Castle AM out of your list."
+            "For several apps, add Get Current App first. Tap App name and select Current App with the Name property. Leave Castle AM out of your list."
           )
           Button {
             if let url = URL(string: "shortcuts://") {
@@ -245,7 +249,7 @@ private struct MorningSetup: View {
           }.buttonStyle(ActionStyle())
           if unavailable { SmallNote("Open Apple Shortcuts on your iPhone to continue.") }
           SmallNote(
-            "Turn off Once a day to pause. To remove the trigger, delete it in Shortcuts. Your daily reminder works separately."
+            "Shortcuts runs when an app opens or becomes active. Your iPhone still lets you leave. Turn off Watch before scrolling to pause this feature."
           )
         }.padding(20)
       }
@@ -262,176 +266,5 @@ private struct MorningSetup: View {
           .fixedSize(horizontal: false, vertical: true)
       }
     }.accessibilityElement(children: .combine)
-  }
-}
-struct MorningPlayback: View {
-  @EnvironmentObject private var library: Library
-  let visit: MorningVisit
-
-  var body: some View {
-    if let film = library.visitFilm {
-      ReelPlayer(item: film, start: 0, visit: visit).tint(.white)
-    } else {
-      VStack(spacing: 0) {
-        HStack {
-          Wordmark()
-          Spacer()
-          RoundAction("Close morning brief", "xmark", size: 34) { library.endVisit(visit.id) }
-        }
-        Spacer()
-        VStack(spacing: 16) {
-          if let error = library.visitError {
-            Image(systemName: "film").font(.title).foregroundStyle(Color.hint)
-            Heading("Reel unavailable")
-            Text(error).font(.subheadline).foregroundStyle(Color.labelSoft)
-              .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            if library.visitNeedsNewReel {
-              Button(library.connected ? "Create new reel" : "Open Reels") {
-                library.replaceVisitFilm(visit.id)
-              }.buttonStyle(ActionStyle())
-            } else {
-              Button("Retry") { Task { await library.retryVisit(visit.id) } }
-                .buttonStyle(ActionStyle())
-            }
-          } else if let job = library.working, job.running {
-            Heading(job.phase)
-            ProgressView(value: min(1, max(0, job.progress))).tint(Color.mintGreen)
-            Text("Making your reel on Mac · \(Int(job.progress * 100))%")
-              .font(.footnote).foregroundStyle(Color.hint).monospacedDigit()
-          } else {
-            ProgressView().tint(Color.mintGreen)
-            Heading(visit.preview ? "Opening preview" : "Finding your morning reel")
-          }
-        }.padding(.horizontal, 12)
-        Spacer()
-        MorningReturn(visit: visit, finished: false, pause: {})
-        Button("Stay in Castle") { library.endVisit(visit.id) }
-          .font(.subheadline.weight(.medium)).frame(minHeight: 50)
-      }.padding(.horizontal, 20).padding(.vertical, 12).background(Color.base.ignoresSafeArea())
-    }
-  }
-}
-
-/// Only fixed destinations are allowed. Prefer the installed app's universal link,
-/// then its URL scheme. No web fallback, arbitrary URL or access to the user's feed.
-struct MorningReturn: View {
-  @EnvironmentObject private var library: Library
-  @Environment(\.scenePhase) private var phase
-  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-  @State private var remaining: Int?
-  @State private var trying = false
-  @State private var failed = false
-  @State private var interrupted = false
-  let visit: MorningVisit
-  let finished: Bool
-  var compact = false
-  let pause: () -> Void
-
-  var body: some View {
-    Group {
-      if visit.destination == .previous {
-        Label("Swipe right along the bottom edge to switch back.", systemImage: "arrow.right")
-          .font(.subheadline).foregroundStyle(Color.labelSoft)
-          .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
-      } else if compact {
-        Button(action: open) {
-          Label(visit.destination.label, systemImage: "arrow.up.right")
-            .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            .foregroundStyle(Color.mintGreen).padding(.horizontal, 10).frame(minHeight: 34)
-            .background(Color.mintGreen.opacity(0.10), in: Capsule()).frame(minHeight: 44)
-        }.buttonStyle(SoftPress())
-          .accessibilityLabel("Back to " + visit.destination.label)
-          .fixedSize(horizontal: true, vertical: false)
-      } else {
-        Button(action: open) {
-          Label(
-            "Back to " + visit.destination.label + (remaining.map { " · \($0)" } ?? ""),
-            systemImage: "arrow.up.right"
-          )
-          .monospacedDigit()
-        }.buttonStyle(ActionStyle())
-          .accessibilityHint(
-            remaining != nil ? "Select Stay in Castle to cancel the countdown." : "")
-      }
-    }
-    .disabled(trying)
-    .alert("Couldn’t open \(visit.destination.label)", isPresented: $failed) {
-      Button("Stay in Castle") { library.endVisit(visit.id) }
-      Button("Close", role: .cancel) {}
-    } message: {
-      Text(
-        "Check that \(visit.destination.label) is installed. You can also swipe right along the bottom edge to switch back."
-      )
-    }
-    .onChange(of: phase) { _, state in
-      if state != .active {
-        interrupted = true
-        remaining = nil
-      }
-    }
-    .task(id: voiceOver) {
-      guard finished, !compact, !visit.preview, visit.autoReturn, !voiceOver, !interrupted,
-        phase == .active
-      else {
-        remaining = nil
-        return
-      }
-      defer { remaining = nil }
-      for second in (1...3).reversed() {
-        remaining = second
-        do { try await Task.sleep(for: .seconds(1)) } catch { return }
-        guard !Task.isCancelled, !interrupted, !trying, phase == .active,
-          visit.day == DeliveryRequest.localDay()
-        else { return }
-      }
-      open()
-    }
-  }
-
-  private func open() {
-    guard !trying, phase == .active, library.visit?.id == visit.id else { return }
-    pause()
-    interrupted = true
-    remaining = nil
-    trying = true
-    Task { @MainActor in
-      defer { trying = false }
-      for url in visit.destination.routes {
-        guard phase == .active, library.visit?.id == visit.id else { return }
-        let options: [UIApplication.OpenExternalURLOptionsKey: Any] =
-          url.scheme == "https" ? [.universalLinksOnly: true] : [:]
-        if await UIApplication.shared.open(url, options: options) {
-          library.endVisit(visit.id)
-          return
-        }
-      }
-      failed = true
-    }
-  }
-}
-
-struct MorningFinish: View {
-  @EnvironmentObject private var library: Library
-  let visit: MorningVisit
-  var body: some View {
-    ZStack {
-      Color.black
-      VStack(spacing: 18) {
-        Image(systemName: "checkmark.circle").font(.system(size: 35, weight: .medium))
-          .foregroundStyle(Color.mintGreen).accessibilityHidden(true)
-        Text(visit.preview ? "Preview complete" : "You’re caught up")
-          .font(.title2.weight(.semibold)).tracking(-0.5)
-        Text(
-          visit.preview
-            ? "Your daily redirect is unchanged."
-            : "Your apps will open as usual for the rest of today."
-        )
-        .font(.subheadline).foregroundStyle(Color.labelSoft).multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        MorningReturn(visit: visit, finished: true, pause: {})
-        Button("Stay in Castle") { library.endVisit(visit.id) }
-          .buttonStyle(ActionStyle(filled: false))
-      }.padding(.horizontal, 30)
-    }.background(Color.black)
   }
 }

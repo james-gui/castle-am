@@ -456,6 +456,10 @@ final class Library: ObservableObject {
     visitJobID = nil
     await queueDelivery(.firstOpen(id))
   }
+  func stopVisitDelivery(_ id: UUID) {
+    guard visit?.id == id else { return }
+    clearDelivery()
+  }
   func endVisit(_ id: UUID) {
     guard visit?.id == id else { return }
     clearDelivery()
@@ -530,6 +534,23 @@ final class Library: ObservableObject {
     case .firstOpen(let id):
       guard let visit, visit.id == id else {
         clearDelivery()
+        return
+      }
+      if let pass = visit.pass, let filmID = pass.filmID {
+        // A second chosen app can trigger a resume after the Mac has made a
+        // different film. The timestamp belongs only to the pinned edition.
+        let cached: Episode? = Self.read("interruptedMorningFilm")
+        let saved = cached.flatMap {
+          $0.id == filmID && FileManager.default.fileExists(atPath: $0.video.path) ? $0 : nil
+        }
+        guard let film = all.first(where: { $0.id == filmID }) ?? saved else {
+          visitNeedsNewReel = connected
+          clearDelivery(
+            connected ? "The reel you started is no longer available." : Companion.offline)
+          return
+        }
+        let offset = pass.seconds.isFinite ? max(0, min(pass.seconds, film.duration - 0.25)) : 0
+        await play(film, from: offset, request: request)
         return
       }
       if let visitJobID {
@@ -646,7 +667,12 @@ final class Library: ObservableObject {
         clearDelivery()
       }
       seekingChapter = time
-      if visit != nil { visitFilm = episode } else { playback = episode }
+      if let visit {
+        if visit.pass != nil { Self.save(episode, "interruptedMorningFilm") }
+        visitFilm = episode
+      } else {
+        playback = episode
+      }
       ready = nil
     } catch {
       // A scene change cancels the activation task. Keep its alert pending

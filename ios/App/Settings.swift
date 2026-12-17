@@ -23,6 +23,7 @@ struct SettingsView: View {
     switch try? MorningGate.device.status() {
     case .skipped: redirectStatus = "Skipped"
     case .consumed: redirectStatus = "Done today"
+    case .unfinished: redirectStatus = "In progress"
     case .claimed, nil: redirectStatus = "Check setup"
     case .unclaimed: redirectStatus = "On"
     }
@@ -288,7 +289,9 @@ struct MorningSheet: View {
           }.buttonStyle(SoftPress()).sheet(isPresented: $redirect) {
             MorningRedirectSettings().castleSheet()
           }
-          SmallNote("Play one reel when you first open an app like Instagram. Requires Shortcuts.")
+          SmallNote(
+            "Start your first scroll with a reel. Switch away early and it resumes on your next selected app open. Requires Shortcuts."
+          )
         }.padding(.horizontal, 20).padding(.vertical, 12)
       }
     }.onAppear {

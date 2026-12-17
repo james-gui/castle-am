@@ -182,6 +182,9 @@ func film(_ id: String) -> Episode {
     await referenceMix()
     returnDestinations()
     await scheduledVisit()
+    await resumePinnedVisit()
+    await resumePositionBounds()
+    await missingPinnedVisit()
     await visitFailures()
     await replacedSchedule()
     await visitSelection()
@@ -198,7 +201,7 @@ func film(_ id: String) -> Episode {
       for failure in failures { print(failure) }
       exit(EXIT_FAILURE)
     }
-    print("Morning visits, return destinations, job ownership, skip, retry, lifecycle and inbox passed")
+    print("Morning visits, pinned resumes, return destinations, job ownership, skip, retry, lifecycle and inbox passed")
     print("Passed offline delivery checks")
   }
   static func referenceMix() async {
@@ -561,12 +564,14 @@ extension DeliveryTests {
 }
 
 extension DeliveryTests {
-  static func checkFilm(_ library: Library, _ entry: MorningVisit, _ id: String, line: UInt = #line) {
+  static func checkFilm(
+    _ library: Library, _ entry: MorningVisit, _ id: String, at seconds: Double = 0, line: UInt = #line
+  ) {
     check(library.visit == entry && library.visitFilm?.id == id,
           "Expected visit film \(id), got \(library.visitFilm?.id ?? "none")", line: line)
     check(library.playback == nil && !library.deliveryPending && library.pendingPlay == nil
-          && library.visitError == nil && library.seekingChapter == 0,
-          "Visit must own a single player starting at zero", line: line)
+          && library.visitError == nil && library.seekingChapter == seconds,
+          "Visit must own a single player starting at \(seconds) seconds", line: line)
   }
 
   static func checkEnded(_ library: Library, line: UInt = #line) {
@@ -648,6 +653,95 @@ extension DeliveryTests {
     await library.openDaily()
     check(library.playback?.id == "scheduled" && library.visit == nil && library.visitFilm == nil,
           "The normal shortcut must take over with an ordinary player")
+    library.deactivate()
+  }
+
+  static func resumePinnedVisit() async {
+    for source in ["ready", "running", "cached", "bundled"] {
+      Stub.reset()
+      let pinned = source == "bundled" ? Episode.included.first! : personalFilm("interrupted")
+      let films = [film("new-manual"), film("new-scheduled"), personalFilm("interrupted")]
+      Stub.settings.enabled = true
+      Stub.morning = job("new-claim", state: "ready", day: today, episode: "new-scheduled")
+      Stub.latest = job("new-render", state: "ready", episode: "new-manual")
+      if source == "running" {
+        Stub.morning = job("new-claim", state: "running", day: today)
+        Stub.latest = Stub.morning
+      }
+      let offline = source == "cached" || source == "bundled"
+      if offline {
+        Stub.reject = true
+        Library.save(films, "films")
+        Library.save(Stub.settings, "options")
+        Library.save(Stub.morning!, "morningJob")
+      } else {
+        Stub.films = films
+      }
+      let library = await activated()
+      // Ordinary watch history and the visit pass can refer to different playback positions.
+      library.watched(pinned, 21)
+      let pass = MorningPass(token: UUID().uuidString, filmID: pinned.id, seconds: 7.125)
+      let entry = MorningVisit(destination: .maps, pass: pass)
+      await library.beginVisit(entry)
+      checkFilm(library, entry, pinned.id, at: 7.125)
+      check(library.connected == !offline && !library.visitNeedsNewReel && Stub.created.isEmpty,
+            "Resume the \(source) film without waiting for or generating a replacement")
+      library.endVisit(entry.id)
+      if source == "ready" {
+        await library.openDaily()
+        check(library.playback?.id == "new-scheduled" && library.seekingChapter == 0,
+              "The saved pass position belongs only to its film")
+      }
+      library.deactivate()
+    }
+  }
+
+  static func resumePositionBounds() async {
+    Stub.reset()
+    let pinned = personalFilm("interrupted")
+    Stub.films = [film("another"), pinned]
+    let library = await activated()
+    for seconds: Double in [0, -3, .nan, .infinity, -.infinity, pinned.duration + 60] {
+      let pass = MorningPass(token: UUID().uuidString, filmID: pinned.id, seconds: seconds)
+      let entry = MorningVisit(destination: .maps, pass: pass)
+      await library.beginVisit(entry)
+      // Compare IDs because a pass containing NaN does not necessarily equal itself.
+      check(library.visit?.id == entry.id && library.visitFilm?.id == pinned.id
+            && !library.deliveryPending && library.visitError == nil && library.playback == nil,
+            "A bad timestamp must not change the pinned film")
+      let position = library.seekingChapter
+      if seconds.isFinite && seconds > pinned.duration {
+        check(position > 0 && position < pinned.duration - 0.025,
+              "Cap an overshoot before the player's end-of-reel threshold")
+      } else {
+        check(position == 0, "Restart invalid saved positions from zero")
+      }
+      library.endVisit(entry.id)
+    }
+    library.deactivate()
+  }
+
+  static func missingPinnedVisit() async {
+    Stub.reset()
+    Stub.settings.enabled = true
+    Stub.films = [film("manual"), film("scheduled")]
+    Stub.morning = job("new-claim", state: "ready", day: today, episode: "scheduled")
+    Stub.latest = job("new-render", state: "ready", episode: "manual")
+    let library = await activated()
+    let pass = MorningPass(token: UUID().uuidString, filmID: "deleted", seconds: 7)
+    let entry = MorningVisit(destination: .maps, pass: pass)
+    await library.beginVisit(entry)
+    check(library.connected && library.visit == entry && library.visitNeedsNewReel
+          && library.visitError?.isEmpty == false && !library.deliveryPending,
+          "Offer a replacement when a connected companion no longer has the pinned film")
+    await library.resumeDelivery()
+    await library.sync()
+    check(library.visitFilm == nil && library.playback == nil && library.pendingPlay == nil
+          && !library.deliveryPending && !library.taskProgress && Stub.created.isEmpty
+          && !Stub.downloads.contains("deleted") && library.visitNeedsNewReel,
+          "Missing metadata must not cause a retry loop, fallback movie or automatic render")
+    library.endVisit(entry.id)
+    checkEnded(library)
     library.deactivate()
   }
 
