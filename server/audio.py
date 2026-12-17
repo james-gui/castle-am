@@ -24,6 +24,7 @@ from scipy import signal
 SR = 24_000
 OUTPUT_SR = 48_000
 VOICES = {"heart": "af_heart", "michael": "am_michael"}
+TEMPOS = {"editorial": 100, "ink": 90, "pixel": 113, "dimensional": 94}
 _MODELS = Path(__file__).resolve().parents[2] / "sound" / "timed"
 _MODEL_LOCK = threading.Lock()
 _RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/"
@@ -330,9 +331,9 @@ def _cue(text, start, voice_at, end, voice, onsets):
     return cue
 
 
-def _underscore(voice: np.ndarray, cues: list[dict], pace: float) -> np.ndarray:
+def _underscore(voice: np.ndarray, cues: list[dict], pace: float, treatment: str) -> np.ndarray:
     """Quiet, original stereo score. No external recordings, loops or network."""
-    beat = 60 / (100 * pace)
+    beat = 60 / (TEMPOS[treatment] * pace)
     mix = np.zeros((len(voice), 2), np.float32)
     rng = np.random.default_rng(612)
 
@@ -352,7 +353,19 @@ def _underscore(voice: np.ndarray, cues: list[dict], pace: float) -> np.ndarray:
         phi = 2 * math.pi * 440 * 2 ** ((midi - 69) / 12) * t
         env = (1 - np.exp(-t / attack)) * np.exp(-2.2 * t / length)
         tail = np.clip((length - t) / (0.22 * length), 0, 1)
-        return env * tail * (np.sin(phi) + 0.15 * np.sin(2.004 * phi) + 0.05 * np.sin(3.01 * phi))
+        tone = np.sin(phi)
+        if treatment == "pixel":
+            # Round off the square-wave colour to keep the top end soft.
+            tone += 0.23 * np.sin(3 * phi) + 0.09 * np.sin(5 * phi)
+            env *= np.exp(-2.1 * t / length)
+        elif treatment == "ink":
+            tone += 0.31 * np.sin(2 * phi) * np.exp(-6 * t)
+            env *= 1 + 0.055 * np.sin(2 * math.pi * 4.4 * t)
+        elif treatment == "dimensional":
+            tone = 0.6 * np.sin(phi + 0.22 * np.sin(2.01 * phi)) + 0.4 * np.sin(1.004 * phi)
+        else:
+            tone += 0.15 * np.sin(2.004 * phi) + 0.05 * np.sin(3.01 * phi)
+        return env * tail * tone
 
     # Soft electric keys, a muted pulse and tiny, off-centre brushed accents.
     progression = [(42, 52, 57, 61, 64), (38, 54, 57, 61, 64),
@@ -365,13 +378,18 @@ def _underscore(voice: np.ndarray, cues: list[dict], pace: float) -> np.ndarray:
         add(now, note(bass, beat * 3.3) * 0.86)
         for k, midi in enumerate(chord):
             add(now + k * 0.018, note(midi, beat * 4.4) * 0.42, (k - 1.5) * 0.22)
-        add(now + 2.75 * beat, note(chord[-1], 1.3 * beat, 0.012) * 0.20, 0.33)
+        if treatment == "pixel":
+            for step, key in enumerate(chord):
+                add(now + (step + 4) * beat / 2, note(key, 0.46 * beat, 0.008) * 0.37, 0.3)
+        else:
+            add(now + 2.75 * beat, note(chord[-1], 1.3 * beat, 0.012) * 0.20, 0.33)
         add(now, kick * 0.7)
         add(now + 2 * beat, kick * 0.54)
         for pulse in (0.52, 1.52, 2.52, 3.52):
             t = time(0.11)
             hiss = np.diff(rng.standard_normal(len(t) + 1)) * np.exp(-51 * t)
-            add(now + beat * pulse, hiss * 0.044, 0.32 if pulse < 2 else -0.32)
+            swing = 0.11 if treatment == "ink" else 0.0
+            add(now + beat * (pulse + swing), hiss * 0.044, 0.32 if pulse < 2 else -0.32)
 
     # A light page-turn accent across some edits, never over every word.
     for i in range(1, len(cues), 2):
@@ -411,6 +429,7 @@ def build_narration(
     voice: str = "heart",
     pace: float = 1.0,
     music: bool = True,
+    treatment: str = "editorial",
 ) -> list[dict]:
     """Generate a 48 kHz stereo WAV and aligned scene and caption timing records.
 
@@ -424,6 +443,8 @@ def build_narration(
         raise ValueError("Each narration line needs 1–480 characters of readable text")
     if not 0.85 <= pace <= 1.2:
         raise ValueError("Choose pace from 0.85 to 1.20")
+    if treatment not in TEMPOS:
+        raise ValueError("Choose editorial, ink, pixel or dimensional")
     speaker = VOICES.get(voice, voice)
     if speaker not in VOICES.values():
         raise ValueError("Choose heart or michael")
@@ -450,7 +471,7 @@ def build_narration(
     for at, samples in takes:
         narration[at:at+len(samples)] = samples
     if music:
-        mix = _underscore(narration, cues, pace)
+        mix = _underscore(narration, cues, pace, treatment)
         mix += narration[:, None]
     else:
         mix = np.column_stack([narration, narration])
@@ -476,6 +497,7 @@ if __name__ == "__main__":
     cli.add_argument("--preview", type=Path, help="Destination for a short stereo WAV")
     cli.add_argument("--voice", choices=VOICES, default="heart")
     cli.add_argument("--pace", type=float, default=1)
+    cli.add_argument("--treatment", choices=TEMPOS, default="editorial")
     cli.add_argument("--dry", action="store_true", help="Omit the instrumental track")
     args = cli.parse_args()
     if not args.install_models and not args.preview:
@@ -488,6 +510,6 @@ if __name__ == "__main__":
             ["Your portfolio gained $154 on Friday.",
              "So how did Amazon alone add $240?",
              "The other seven stocks cost you $86."],
-            args.preview, voice=args.voice, pace=args.pace, music=not args.dry,
+            args.preview, voice=args.voice, pace=args.pace, music=not args.dry, treatment=args.treatment,
         )
         print(json.dumps(timings, indent=2))
