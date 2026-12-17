@@ -112,6 +112,50 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(out["lead"], "META")
         self.assertAlmostEqual(sum(p["weight"] for p in out["holdings"]), 100, 4)
         self.assertEqual(sum(p["change"] for p in out["holdings"]), out["change"])
+        with self.assertRaises(m.MarketError):
+            m._summary(prices, [], provider="Massive", fetched=NOW)
+
+    def test_daily_pair_skips_weekends_and_exchange_holidays_only(self):
+        for previous, current in [
+            ("2026-12-11", "2026-12-14"), ("2026-07-02", "2026-07-06"),
+            ("2025-12-31", "2026-01-02"), ("2025-01-08", "2025-01-10"),
+        ]:
+            prices = {s: {"2025-01-03": 95, previous: 100, current: 102} for s in m.SHARES}
+            doc = m._summary(prices, [], provider="Massive", fetched=NOW)
+            self.assertEqual((doc["previousDate"], doc["asOf"]), (previous, current))
+        for previous, current in [("2026-07-01", "2026-07-06"), ("2026-07-02", "2026-07-03")]:
+            self.assertFalse(m._valid_series({previous: 100, current: 102}, date.fromisoformat(current)))
+
+    def test_missing_previous_session_never_overwrites_a_good_edition(self):
+        def gap(*args):
+            reply = fixture_request(*args)
+            if reply.get("ticker") == "JPM":
+                reply["results"].pop(-2)
+            return reply
+
+        self._request.side_effect = gap
+        with self.assertRaises(m.MarketError):
+            m.snapshot(self.folder)
+        self.assertIsNone(m.cached(self.folder))
+        self.assertFalse((self.folder / "JPM.json").exists())
+        self._request.side_effect = fixture_request
+        with patch.object(m, "_last_close", return_value=date.fromisoformat(DAYS[-2])):
+            saved = m.snapshot(self.folder)
+        self._request.side_effect = gap
+        fallback = m.snapshot(self.folder)
+        self.assertTrue(fallback["stale"])
+        self.assertEqual((fallback["previousDate"], fallback["asOf"]), tuple(DAYS[:2]))
+        self.assertEqual(m._read(self.folder / "snapshot.json"), saved)
+
+    def test_repair_legacy_gap_in_snapshot_and_ticker_cache(self):
+        good = m.snapshot(self.folder)
+        invalid = dict(good, previousDate="2026-12-11", dates=["2026-12-10", "2026-12-11", DAYS[-1]])
+        m._write(self.folder / "snapshot.json", invalid)
+        m._write(self.folder / "JPM.json", {"forDate": DAYS[-1], "history": {DAYS[0]: 100, DAYS[-1]: 102}})
+        self.assertIsNone(m.cached(self.folder))
+        self._request.reset_mock()
+        self.assertEqual(m.snapshot(self.folder), good)
+        self.assertEqual(self._request.call_count, 2)
 
     def test_skip_irrelevant_unsafe_duplicate_and_future_headlines(self):
         clean = article(1)

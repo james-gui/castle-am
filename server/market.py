@@ -185,6 +185,8 @@ def _bars(payload, symbol, end):
         raise MarketError("Incomplete bars for " + symbol + ".") from None
     if len(series) < 2:
         raise MarketError("Missing daily history for " + symbol + ".")
+    if not _daily_pair(*sorted(series)[-2:]):
+        raise MarketError("Missing consecutive trading closes for " + symbol + ".")
     return series
 
 
@@ -192,7 +194,8 @@ def _valid_series(series, target):
     if not isinstance(series, dict) or len(series) < 2:
         return False
     try:
-        return max(series) == target.isoformat() and all(
+        previous, latest = sorted(series)[-2:]
+        return latest == target.isoformat() and _daily_pair(previous, latest) and all(
             date.fromisoformat(day).isoformat() == day
             and type(value) in (int, float) and math.isfinite(value) and value > 0
             for day, value in series.items()
@@ -233,6 +236,8 @@ def _summary(prices, articles, *, provider, fetched, stale=False, notice=""):
         dates = sorted(set.intersection(*(set(prices[s]) for s in SHARES)))
         if len(dates) < 2 or any(date.fromisoformat(day).isoformat() != day for day in dates):
             raise ValueError()
+        if provider == "Massive" and not _daily_pair(dates[-2], dates[-1]):
+            raise MarketError("The holdings do not share two consecutive trading closes.")
         positions, totals = [], [Decimal(0) for _ in dates]
         for symbol, (name, shares) in SHARES.items():
             closes = [float(prices[symbol][d]) for d in dates]
@@ -286,9 +291,23 @@ def _last_close(now):
     target = local.date()
     if local.time() < wall_time(20, 15):
         target -= timedelta(days=1)
+    return _session_on_or_before(target)
+
+
+def _session_on_or_before(target):
     while target.weekday() >= 5 or target.strftime("%m%d") in _HOLIDAYS.get(target.year, "").split():
         target -= timedelta(days=1)
     return target
+
+
+def _daily_pair(previous, latest):
+    """Only the final change needs adjacent trading sessions. Earlier gaps stay visible in history."""
+    try:
+        day = date.fromisoformat(latest)
+        return (latest == _session_on_or_before(day).isoformat()
+                and previous == _session_on_or_before(day - timedelta(days=1)).isoformat())
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def _clean(value):
@@ -376,7 +395,8 @@ def _validated_cache(folder):
             return
         _timestamp(doc["fetchedAt"])
         if (len(doc["dates"]) < 2 or doc["asOf"] != doc["dates"][-1]
-                or doc["previousDate"] != doc["dates"][-2]):
+                or doc["previousDate"] != doc["dates"][-2]
+                or not _daily_pair(doc["previousDate"], doc["asOf"])):
             return
         if len(doc["holdings"]) != len(SHARES) or not isinstance(doc["news"], list):
             return
