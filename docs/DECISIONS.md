@@ -33,7 +33,13 @@ A reference controls presentation. Measured color, motion, edge density and cuts
 
 Local speech determines scene boundaries. Original objects, charts and captions are drawn against that clock. An optional Codex session picks from bounded camera and layout choices using generic scene prompts. Prices, source text, API keys and original clips stay out of that step. This makes an offline replay practical and lets a reviewer trace the same amount across the chart, speech, captions and transcript.
 
-An opt-in notification gives the member a choice each morning. The iOS share sheet supports a deliberate export. Apple Shortcuts can launch the reel on demand. Castle never intercepts Instagram, inserts itself into someone’s feed or sends a message automatically. A production service would need consent, secure device delivery, market-data rights and a renderer that can work while the member’s Mac sleeps.
+### Why interrupt a scroll?
+
+A message is easy to leave unread. The first app a person opens is an existing habit. With consent, Apple Shortcuts uses that moment to [start one portfolio reel](MORNING.md). The first frame answers how the account did. A visible countdown, one story and a return to the original app bound the interruption.
+
+The default player has no fast-forward or immediate skip. A pause or a different app preserves progress across launches. Finishing records the day before opening the return app, which prevents a loop. The member can always leave, turn off the redirect or enable a deliberate five-second skip. Technical failures have a way out. This adds friction, and cannot guarantee attention. The decision to retain it should depend on recall, user control and repeat use as well as completion.
+
+The trigger belongs to the phone owner. Castle cannot put itself into Instagram’s feed. Rendering can run without sending an alert. The demo uses a private folder to deliver from an awake Mac and checks a saved close when delivery is slow. A production service would need consent, secure device delivery, market-data rights and a renderer that works when the Mac sleeps.
 
 ## What would change the decision?
 

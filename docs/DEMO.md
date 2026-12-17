@@ -1,5 +1,23 @@
 # Castle AM walkthrough
 
+## Start with the first scroll
+
+[Watch the 59-second demo](Before-the-scroll.mp4?raw=true) · [English captions](Before-the-scroll.srt) · [Run it yourself](MORNING.md)
+
+| Time | What to watch |
+| --- | --- |
+| 0:00 | The sunrise opens Morning redirect. Instagram is a return option. |
+| 0:04 | The presenter runs **Check morning brief** in Shortcuts by hand on iPhone 14 Simulator. |
+| 0:09 | One 35-second historical reel starts with the portfolio result. |
+| 0:15 | **Finish later** returns to Portfolio with 28 seconds remaining. |
+| 0:21 | Castle is terminated between takes. The next check opens the same story at the saved point. |
+| 0:27 | Amazon’s earnings, Tesla’s gain and the other six holdings reconcile to Friday’s close. |
+| 0:50 | The completion screen counts down. Castle switches back to Shortcuts. Another check leaves it there. |
+
+The demonstration uses the standalone iPhone build, the bundled replay and a manual Shortcuts run. A real Instagram trigger requires the phone owner’s app selections. The recording cuts between simulator captures, holds the actual portfolio screenshot for readability and combines original presenter narration with the reel’s own audio.
+
+## Explore the rest of the product
+
 [Watch the 90-second demo](Castle-AM-demo.mp4?raw=true) or [download English captions](Castle-AM-demo.srt). This recording uses an iPhone 14 simulator. The walkthrough combines original narration with audio synchronized from the exported reels. Setup and rendering waits are shortened. The notification is the six-second preview.
 
 | Time | What to watch |
@@ -21,7 +39,7 @@ Use the included replay for a repeatable presentation. The date is October 31, 2
 3. **Check a number.** In the player, tap **Details**. Select **Operating profit** in the transcript to play that line. Reopen **Details** and scroll to **Sources** for the earnings disclosure. Close the player and tap the one-day gain on Portfolio to inspect every holding’s contribution.
 4. **Show personalization.** In **Reels → New reel**, play a voice sample. Set **Visual style** to Ticker tape and tap **Play sample**. The facts stay the same while the visuals change.
 5. **Make it personal.** Drag [Pulse](assets/Pulse.mp4), an original seven-second motion study, onto the simulator to add it to Photos. Tap **Add** under References and pick the clip. Inspect the suggested style, name it Pulse and tap **Use in my mix**. Choose **Quick** under **Voice & length**. With the full Mac companion running, tap **Create reel**. Leave the sheet and follow the progress bar.
-6. **Show delivery.** In **Settings → Morning brief**, use **Test reminder in 6 seconds** and tap the banner. A preview opens an existing film. Save an enabled schedule for a new daily film.
+6. **Show delivery.** Use the [morning walkthrough](MORNING.md#try-it-on-the-mac-first) to try the switch. If you also want a notification, use **Settings → Morning brief → Test reminder in 6 seconds** and tap the banner. That preview opens a saved film. Enable **Prepare on Mac** and save the schedule for daily rendering.
 
 ## From reference to reel
 
@@ -33,7 +51,7 @@ On the iPhone 14 simulator, Pulse suggested Ticker tape at 0.95× with smooth mo
 
 - Open **Settings → Market data → Refresh prices & news** to check Massive. Choose **Latest close** when a date appears. Keep the laptop awake and the companion running.
 - Save a public YouTube Short through iOS Share → Castle AM. Select **Analyze in Castle** to send the public URL to Gemini after opening Castle. A project with available credit is required. If access is unavailable, the link remains usable with a style you select yourself. Instagram and TikTok links follow the manual path. Local clips work independently of provider accounts.
-- In Apple Shortcuts, search actions for **Castle AM**. **Play daily brief** opens the update and **New reel** opens the composer. Both work as manual actions. The app never redirects another app on its own.
+- In Apple Shortcuts, **Check morning brief** handles the first app open within your window. **Play daily brief** plays on demand. **New reel** opens the paired composer. The phone owner controls app-open triggers.
 - For the recall trial, have **Settings → Test the format** ready before you hand the device to a new participant. The [study plan](EVALUATION.md) explains what it measures and what a single attempt cannot demonstrate.
 
 The personal edition uses a private data feed. Use the bundled historical edition when sharing a recording outside the team.

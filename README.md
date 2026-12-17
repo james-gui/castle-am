@@ -4,14 +4,17 @@
 
 Castle turns the biggest changes in your account into a short, narrated video. The October 31 replay answers that question in 35 seconds. Tap the daily gain to check all eight contributions or open the transcript to trace a claim to its source.
 
-[Watch the 90-second walkthrough](docs/Castle-AM-demo.mp4?raw=true) · [Play the vertical brief](ios/Reels/morning/film.mp4?raw=true) · [Read the demo guide](docs/DEMO.md)
+**Before the first scroll.** When you reach for Instagram, Castle can switch you into one portfolio reel. Leave early and the next app on your list resumes the same story. Finish it and the switch stays quiet for the rest of the day.
+
+[Watch the 59-second switch](docs/Before-the-scroll.mp4?raw=true) · [Set up an iPhone](docs/MORNING.md) · [Full product demo](docs/Castle-AM-demo.mp4?raw=true) · [Demo guide](docs/DEMO.md)
 
 <img src="docs/assets/portfolio.png" width="252" alt="Portfolio balance, history and daily gain"> <img src="docs/assets/impact.png" width="252" alt="Daily impact with Amazon's gain and the other seven stocks' loss"> <img src="docs/assets/brief.png" width="252" alt="Amazon packages moving through a warehouse in the narrated reel">
 
-## Run it on a Mac
+## Try Castle AM
 
 | Goal | What to open | What you need |
 | --- | --- | --- |
+| Test the switch on an iPhone | [CastleAMPhone scheme and Shortcuts steps](docs/MORNING.md) | Xcode, an Apple Account and your own phone. A Personal Team is sufficient for a short demo. |
 | Try the complete historical replay | [Preview Castle.command](Preview%20Castle.command) | Xcode and an iPhone simulator running iOS 17 or later |
 | Create new videos | [Run Castle.command](Run%20Castle.command) | Xcode, uv, Node.js with npm, Chrome or Chromium, internet for first setup |
 | Use current market data or analyze a public Short | [Save Castle API Key.command](Save%20Castle%20API%20Key.command) | A suitable Massive or Gemini account for the selected feature |
@@ -38,7 +41,11 @@ Public YouTube analysis needs Gemini access and credit. Instagram and TikTok lin
 
 ## Meet the member in the morning
 
-An optional local notification opens the brief. The Mac needs to be awake and running the companion to prepare a new film. **Play daily brief** and **New reel** are available in Apple Shortcuts. A member can also export a video through the iOS share sheet. The historical replay is intended for sharing. Keep personal market-data editions private.
+<img src="docs/assets/morning-switch.png" width="244" alt="Choosing morning hours and Instagram"> <img src="docs/assets/morning-playing.png" width="244" alt="A narrated Amazon scene with no seek slider"> <img src="docs/assets/morning-resume.png" width="244" alt="Resume the same reel with 28 seconds left">
+
+Tap the sunrise on Portfolio. Set a window, choose the apps in Apple Shortcuts and use **Check morning brief**. The default watch has pause and mute. **Finish later** saves the position. There’s no fast-forward. A timed skip is opt-in. Once the last frame plays, Castle can return to the originating app. iOS always lets the member leave or disable the trigger.
+
+For a fresh update, **Prepare on Mac** can run without a notification. The companion needs an awake Mac. The standalone phone checks a private folder for the new film and its matching portfolio. A local notification and the iOS share sheet remain available. Keep personal editions private. [Setup, delivery and limits](docs/MORNING.md)
 
 ## Would someone remember more?
 
