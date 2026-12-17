@@ -17,7 +17,7 @@ jobs:
       - name: Build iPhone app and share extension
         run: |
           set -eo pipefail
-          python3 -B -m unittest server.test_bridge server.test_market server.test_inspire server.test_brief tests.test_launcher
+          python3 -B -m unittest server.test_bridge server.test_market server.test_inspire server.test_brief tests.test_launcher tests.test_phone_export tests.test_phone_folder
           xcodebuild -version
           xcodebuild -project ios/CastleAM.xcodeproj -scheme CastleAM -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
@@ -32,10 +32,23 @@ jobs:
           cat ios/App/Comparison.swift tests/comparison/main.swift | xcrun swift -swift-version 5 -
           tests/delivery/run.sh
           tests/morning/run.sh
+          tests/phone/run.sh
           ditto -c -k --keepParent "$APP" artifacts/CastleAM-Simulator.zip
           mkdir -p "$RUNNER_TEMP/Unpacked"
           ditto -x -k artifacts/CastleAM-Simulator.zip "$RUNNER_TEMP/Unpacked"
           echo "APP=$RUNNER_TEMP/Unpacked/CastleAM.app" >> "$GITHUB_ENV"
+      - name: Verify the standalone phone scheme without signing
+        run: |
+          set -eo pipefail
+          xcodebuild -quiet -project ios/CastleAM.xcodeproj -scheme CastleAMPhone -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/PhoneDD" CODE_SIGNING_ALLOWED=NO build
+          PHONE="$RUNNER_TEMP/PhoneDD/Build/Products/Release-iphoneos/CastleAMPhone.app"
+          test -f "$PHONE/CastleAMPhone"
+          test ! -e "$PHONE/PlugIns/CastleShare.appex"
+          test -f "$PHONE/Reels/morning/film.mp4"
+          test "$(plutil -extract UIFileSharingEnabled raw "$PHONE/Info.plist")" = true
+          grep -aq MorningCheckIntent "$PHONE/Metadata.appintents/extract.actionsdata"
+          python3 -I -B tests/native/check.py --bundle "$PHONE"
       - name: Boot iPhone and open the installed app
         run: |
           set -eo pipefail

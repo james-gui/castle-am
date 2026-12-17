@@ -2,6 +2,13 @@ import AVFoundation
 import CryptoKit
 import Foundation
 
+// No notifications are scheduled by this executable. The phone build uses the
+// unmodified on-disk Library, delivery logic and offline Companion download path.
+@MainActor enum Notifications {
+  static var deferred: DeliveryRequest?
+  static func reminderIssue(for options: Options) async -> String? { nil }
+}
+
 private struct Failure: Error, CustomStringConvertible {
   let description: String
   init(_ description: String) { self.description = description }
@@ -238,6 +245,131 @@ struct PhoneTests {
     )
   }
 
+  @MainActor
+  private static func phoneMorning(_ sample: Fixture, in scratch: URL) async throws {
+    let home = FileManager.default.currentDirectoryPath
+    let privateHome = URL(fileURLWithPath: home).resolvingSymlinksInPath().path + "/home/"
+    try check(
+      URL.applicationSupportDirectory.resolvingSymlinksInPath().path.hasPrefix(privateHome),
+      "The phone checks require the isolated home in run.sh")
+    let folder = scratch.appending(path: "Selected folder", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let endpoint = folder.appending(path: PhoneFolder.filename)
+    let link = try PhoneFolder.choose(folder)
+    let gate = MorningGate.device
+    try gate.save(MorningWindow(enabled: true, startMinute: 0, endMinute: 1440))
+    let first = Library()
+    first.activate()
+    await first.connectFolder(link)
+    try check(first.folderIssue != nil && first.personal == nil, "Folder should start empty")
+    guard let key = try gate.claim(), let pass = try gate.start(key) else {
+      throw Failure("Couldn't start the daily handoff")
+    }
+    let original = MorningVisit(destination: .instagram, autoReturn: true, pass: pass)
+    await first.beginVisit(original)
+    try check(
+      first.visitFilm == nil && first.visitError != nil && !first.deliveryPending,
+      "Never substitute a historical replay for an unavailable personal brief")
+    try sample.packet().write(to: endpoint, options: .atomic)
+    await first.retryVisit(original.id)
+    try check(
+      first.visitFilm?.id == sample.episode.id && first.visitError == nil
+        && first.folderIssue == nil && !first.deliveryPending,
+      "Retry didn't open the new personal edition")
+    try gate.checkpoint(pass, filmID: sample.episode.id, seconds: 8.125)
+    first.options.voice = "michael"
+    first.options.length = "quick"
+    first.options.music = false
+    first.options.style = .preset(.editorial)
+    first.saveOptions(immediate: true)
+    let style = PhoneStyle(first.options)
+    try await style.write(to: link)
+    first.didSaveStyle(style, in: link)
+    first.endVisit(original.id)
+    first.deactivate()
+
+    var later = sample
+    later.episode.id = "22222222222222222222222222222222"
+    later.episode.createdAt = "2025-10-31T22:00:00Z"
+    try later.packet().write(to: endpoint, options: .atomic)
+    let app = Library()
+    try check(
+      app.dailyFolder == link && app.savedStyle == style && !app.connected,
+      "The phone forgot its selected folder or mix after relaunch")
+    app.activate()
+    let preview = MorningVisit(destination: .previous, preview: true)
+    await app.beginVisit(preview)
+    try check(app.visitFilm?.id == sample.episode.id, "Preview shouldn't refresh the daily edition")
+    app.endVisit(preview.id)
+    Notifications.deferred = .morning(DeliveryRequest.localDay())
+    await app.openReminder()
+    try check(
+      app.playback?.id == later.episode.id && PhoneStyle(app.options) == style,
+      "The reminder must fetch a new brief without altering the phone mix")
+    app.playback = nil
+    guard let again = try gate.claim(), let continued = try gate.start(again) else {
+      throw Failure("Couldn't resume from a different app")
+    }
+    let second = MorningVisit(destination: .youtube, autoReturn: true, pass: continued)
+    await app.beginVisit(second)
+    try check(
+      app.visitFilm?.id == sample.episode.id && app.seekingChapter == 8.125
+        && app.visit?.destination == .youtube && app.playback == nil,
+      "A switched app must resume the original movie, even after an updated reminder")
+    try check(try gate.finish(continued), "Couldn't finish the resumed movie")
+    app.clearInterruptedFilm()
+    app.endVisit(second.id)
+    try check(try gate.claim() == nil, "The return must leave the second app open")
+    try check(
+      !FileManager.default.fileExists(atPath: sample.episode.video.path)
+        && FileManager.default.fileExists(atPath: later.episode.video.path),
+      "Only the finished, retired edition should be removed")
+    try Data([0]).write(to: endpoint, options: .atomic)
+    await app.openDaily()
+    try check(
+      app.playback?.id == later.episode.id && app.folderIssue != nil,
+      "An incomplete sync should play the last saved close")
+    app.playback = nil
+    app.options.edition = "replay"
+    await app.openDaily()
+    try check(app.playback?.replay == true, "A selected replay should stay a replay")
+    app.playback = nil
+    await app.removeEpisode(later.episode)
+    try check(
+      app.dailyFolder == nil && app.personal == nil && app.savedStyle == nil
+        && PhoneEdition.load() == nil && FileManager.default.fileExists(atPath: endpoint.path),
+      "Deleting a local edition should disconnect without deleting the original")
+    app.deactivate()
+    print(
+      "Phone folder, retry, relaunch, updated reminder, pinned cross-app resume, cleanup and fallback passed"
+    )
+
+    // Developers can opt in to a local movie from the real Mac renderer. CI
+    // never needs a key, a user file, a provider connection or this variable.
+    if let path = ProcessInfo.processInfo.environment["CASTLE_PHONE_TEST_INPUT"] {
+      try check(path.hasPrefix("/"), "Use an absolute path to a local brief")
+      try FileManager.default.removeItem(at: endpoint)
+      try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: endpoint)
+      let phone = Library()
+      phone.activate()
+      await phone.connectFolder(link)
+      await phone.openDaily()
+      guard let saved = phone.playback, !saved.replay, saved.id == phone.preferred?.id,
+        saved.asOf == phone.current.asOf, saved.total == phone.current.total,
+        saved.change == phone.current.change, phone.folderIssue == nil
+      else {
+        throw Failure("The real render did not reach the phone player")
+      }
+      let movie = AVURLAsset(url: saved.video)
+      let playable = try await movie.load(.isPlayable)
+      try check(playable, "The real film could not be decoded")
+      print(
+        "Real Mac file reached the phone player with matching totals and \(saved.watchTime) duration"
+      )
+      phone.deactivate()
+    }
+  }
+
   static func run() async throws {
     let fm = FileManager.default
     let scratch = fm.temporaryDirectory.appending(
@@ -268,6 +400,7 @@ struct PhoneTests {
     try await install(good, cachedSize: true)
     print("Offline binary import, repeat import and cached relaunch passed")
     try await dailyFolder(good, in: scratch)
+    try await phoneMorning(good, in: scratch)
 
     var failures = [String]()
     var checks = 0
