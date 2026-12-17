@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Castle AM · Before the first scroll</title>
+<style>
+:root{--bg:#090b0d;--panel:#14171a;--line:#292d31;--a:#62eeb3;--soft:#bec5ca;--dim:#9ca5ad;--bold:#f6f8f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:16px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--soft);-webkit-font-smoothing:antialiased}
+main,header,footer{width:min(1136px,91%);margin:auto}
+header,footer,.row,nav,.title,.actions,.now,.clip{display:flex;align-items:center}
+header,footer,.row,.now{justify-content:space-between;gap:16px}
+header{height:78px;border-bottom:1px solid var(--line)}
+a,button{color:inherit;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;background:none;border:0;text-align:left}
+a{color:var(--a);text-underline-offset:4px;text-decoration-thickness:1px}
+button:focus-visible,a:focus-visible,video:focus-visible,summary:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+a:hover{color:#fff}
+.title{font-size:25px;font-weight:730;letter-spacing:-1.15px;color:var(--bold);text-decoration:none}
+.title svg{width:24px;margin-right:8px}
+.title span{font-size:11px;letter-spacing:.3px;align-self:flex-start;margin:6px 0 0 4px;color:var(--a)}
+nav{gap:25px;font-size:14px;font-weight:550}
+nav a{color:var(--soft);text-decoration:none}
+nav a:last-child{color:var(--a)}
+h1,h2,h3,p,ol,figure{margin:0}
+h1,h2,h3,strong{color:var(--bold)}
+h1{font-size:clamp(35px,4.5vw,59px);line-height:1.02;letter-spacing:-.056em;font-weight:650;text-wrap:balance}
+h1 span{color:var(--a)}
+h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em;line-height:1.17;font-weight:640}
+h3{font-size:21px;letter-spacing:-.025em;line-height:1.25;font-weight:620}
+.lead{margin:38px 0 29px}
+.lead p{font-size:clamp(16px,1.52vw,19px);margin-top:12px;letter-spacing:-.015em;max-width:790px;text-wrap:pretty}
+.grid{display:grid;grid-template-columns:minmax(0,2.18fr) minmax(275px,1fr);gap:clamp(22px,3.5vw,52px);align-items:start}
+.stage{position:relative;background:#050607;aspect-ratio:16/9;border-radius:19px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.stage.portrait{width:min(100%,340px,39svh);aspect-ratio:9/16;margin-inline:auto}
+figure{min-width:0}
+video{display:block;width:100%;height:100%;object-fit:contain;accent-color:var(--a)}
+video:focus-visible{outline-offset:-4px}
+.now,.now a,.note,footer,footer a{font-size:13px;color:var(--dim)}
+.now{margin-top:14px;align-items:flex-start}
+.now p{max-width:520px}
+.now a{white-space:nowrap}
+.now a:hover,footer a:hover{color:var(--a)}
+.selector{display:flex;border-radius:12px;background:#191c1f;padding:4px;gap:3px}
+.selector button{flex:1;border-radius:9px;justify-content:center;text-align:center;font-size:14px;font-weight:600;min-height:41px}
+.selector [aria-pressed=true]{color:#071b12;background:var(--a)}
+.selector [aria-pressed=false]:hover{background:var(--line);color:white}
+.eyebrow,time,.number,.kicker{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.eyebrow,.kicker{font-size:11px;font-weight:600;letter-spacing:.11em;text-transform:uppercase}
+.eyebrow{margin:23px 0 7px;color:var(--dim)}
+.clip{font-size:15px;width:100%;letter-spacing:-.012em;min-height:clamp(48px,4.6vw,61px);border-bottom:1px solid var(--line);padding:9px 2px;gap:15px;line-height:1.3;font-weight:540}
+.clip:last-child{border-bottom:0}
+.clip time{font-size:13px;color:var(--dim)}
+.clip span{flex:1}
+.clip svg{height:10px;width:10px;opacity:0}
+.clip[aria-current=true],.clip[aria-current=true] time,.clip:hover,.clip:hover time,.kicker,.number{color:var(--a)}
+.clip[aria-current=true] svg,.clip:hover svg{opacity:1}
+#problem{margin-top:10px;font-size:14px;color:#ffaca5}
+section+section{border-top:1px solid var(--line);margin-top:40px;padding-top:38px}
+.kicker{margin-bottom:12px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:26px}
+.step{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:24px 24px 0;overflow:hidden}
+.step p{font-size:15px;margin:9px 0 24px;line-height:1.45}
+.step img{width:min(100%,239px);height:auto;display:block;margin: auto auto 0;border-radius:28px 28px 0 0;border:1px solid #333a41;border-bottom:0}
+.step h3{display:flex;gap:12px;align-items:baseline}
+.number{font-size:13px;letter-spacing:0}
+.note{margin-top:17px;max-width:810px}
+#setup{scroll-margin-top:25px}
+#setup p{margin-top:10px}
+#setup .intro{max-width:520px}
+#setup .grid{grid-template-columns:1fr 1.35fr}
+.actions{gap:18px;flex-wrap:wrap;margin-top:24px;font-size:14px;font-weight:600}
+.actions a:first-child{padding:12px 18px;border-radius:25px;background:var(--a);color:#051b11;text-decoration:none}
+.actions a:first-child:hover{background:#a1ffd7}
+details{border-bottom:1px solid var(--line);padding:15px 0}
+details:first-child{padding-top:0}
+summary{cursor:pointer;color:var(--bold);font-size:17px;font-weight:580;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:15px;min-height:34px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';font-weight:350;font-size:24px;color:var(--a)}
+details[open] summary:after{content:'−'}
+details p,li{font-size:15px}
+ol{padding:6px 4px 0 22px}
+li{padding:4px 0 4px 4px}
+li::marker{color:var(--a)}
+footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:23px 0 35px}
+@media(max-width:940px){
+ .grid{gap:22px;grid-template-columns:minmax(0,1.88fr) minmax(253px,1fr)}
+ .clip{min-height:44px;font-size:14px;gap:10px}
+ .eyebrow{margin-top:14px}
+ .steps{gap:12px}.step{padding:18px 16px 0}.step p{font-size:14px}.step h3{font-size:18px}
+}
+@media(max-width:760px){
+ header{height:63px}nav{gap:14px;font-size:13px}.title{font-size:22px}.title svg{width:21px}
+ .lead{margin:29px 0 21px}.grid,#setup .grid{grid-template-columns:1fr}
+ #watch .grid{gap:14px}
+ #watch aside{display:contents}
+ #watch .selector{grid-row:1;scroll-margin-top:14px}
+ #watch figure{grid-row:2}
+ #watch .eyebrow{margin:6px 0 -7px}
+ #watch .stage.portrait{width:min(100%,38.25svh)}
+ .now{gap:12px}.now,.now a{font-size:12px}.stage{border-radius:13px}
+ .steps{grid-template-columns:1fr;gap:20px}
+ .step{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,40%);grid-template-rows:auto 1fr;gap:0 15px;padding:17px 15px 0}
+ .step h3{display:block;font-size:20px;margin-top:4px}.step .number{display:block;margin-bottom:8px}
+ .step img{grid-column:2;grid-row:1/3;margin-top:0;border-radius:16px 16px 0 0}.step p{font-size:15px}
+ section+section{margin-top:28px;padding-top:28px}.clip{min-height:46px;font-size:15px}
+ .actions{margin-top:17px}.note{font-size:13px}
+}
+@media(max-width:410px){nav a:first-child{display:none}.now{display:block}.now a{display:inline-block;padding:9px 0 0}.step{gap:0 12px;padding:16px 12px 0}.step p{font-size:14px}.step h3{font-size:18px}}
+</style>
+</head>
+<body>
+<header>
+  <a class="title" href="#watch" aria-label="Castle AM">
+    <svg viewBox="0 0 100 94" aria-hidden="true"><path fill="#62EEB3" d="M0 0h25v24h13V0h24v24h13V0h25v94H68V68C68 44 32 44 32 68V94H0Z"/></svg>Castle<span>AM</span>
+  </a>
+  <nav aria-label="Guide"><a href="#routine">How it works</a><a href="#setup">Set up on iPhone ↓</a></nav>
+</header>
+<main>
+  <section id="watch" aria-labelledby="heading">
+    <div class="lead">
+      <h1>One brief <span>before you scroll.</span></h1>
+      <p>Choose the apps you reach for in the morning. Opening one starts your portfolio reel. If you leave early, opening any app on your list resumes the same story.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <div class="stage">
+          <video id="movie" controls playsinline preload="auto" aria-label="Morning redirect demonstration" src="Before-the-scroll.mp4">
+            <a href="Before-the-scroll.mp4">Watch the morning demo</a>
+          </video>
+        </div>
+        <figcaption class="now">
+          <p id="about">Recorded on iPhone 14 Simulator. The presenter runs the Shortcuts check by hand. On your phone, opening a selected app runs it.</p>
+          <a href="Before-the-scroll.mp4" id="direct">Open movie ↗</a>
+        </figcaption>
+        <p id="problem" role="status" hidden>Open the movie in QuickTime. Keep this guide in the same folder as the video files.</p>
+      </figure>
+      <aside aria-label="Choose a demo">
+        <div class="selector" role="group" aria-label="Film">
+          <button type="button" aria-pressed="true" data-film="0">App switch</button>
+          <button type="button" aria-pressed="false" data-film="1">Full demo</button>
+          <button type="button" aria-pressed="false" data-film="2">Reel</button>
+        </div>
+        <p class="eyebrow" id="chapters" aria-live="polite">Chapters · 0:59</p>
+        <div id="cueList" role="group" aria-labelledby="chapters"></div>
+        <noscript><p><a href="Castle-AM-demo.mp4">Full demo</a> · <a href="../ios/Reels/morning/film.mp4">Reel</a></p></noscript>
+      </aside>
+    </div>
+  </section>
+  <section id="routine">
+    <div class="kicker">The morning routine</div>
+    <h2>What happens if you leave early?</h2>
+    <div class="steps">
+      <div class="step">
+        <h3><span class="number">01</span>Choose your apps</h3>
+        <p>Set a time window in Castle. Pick Instagram, TikTok or another app in Shortcuts. You can leave daily reminders off.</p>
+        <img src="assets/morning-switch.png" width="454" height="984" alt="Morning redirect enabled from 5 AM to noon with Instagram selected and skipping off">
+      </div>
+      <div class="step">
+        <h3><span class="number">02</span>Watch one reel</h3>
+        <p>See what changed, how much each major holding contributed and what the company reported. Pause or mute at any point.</p>
+        <img src="assets/morning-playing.png" width="454" height="984" alt="The morning reel illustrates Amazon’s cloud revenue as a portion of sales">
+      </div>
+      <div class="step">
+        <h3><span class="number">03</span>Resume or finish</h3>
+        <p>Leaving saves your place, even if you quit Castle. Finish once and your apps open as usual for the rest of the day.</p>
+        <img src="assets/morning-resume.png" width="454" height="984" alt="Portfolio with a Continue morning reel button and 28 seconds left">
+      </div>
+    </div>
+    <p class="note">Skipping and fast-forward are unavailable in the default morning player. You can always leave the app or disable the redirect. Playback progress can’t tell us whether someone paid attention.</p>
+  </section>
+  <section id="setup" aria-label="Setup">
+    <div class="grid">
+      <div class="intro">
+        <div class="kicker">Try Castle AM</div>
+        <h2>Start with the replay.</h2>
+        <p>Amazon added $512.64. How did the whole portfolio gain only $440.89? Open the October 31 replay to follow all eight positions. The share counts are simulated.</p>
+        <div class="actions"><a href="MORNING.md">iPhone guide ↗</a><a href="TESTING.md">Test results</a></div>
+      </div>
+      <div>
+        <details open id="mac">
+          <summary>On a Mac with Xcode</summary>
+          <ol>
+            <li>Double-click <strong>Preview Castle.command</strong> in the source folder. A fresh simulator includes four narrated replays.</li>
+            <li>Tap the sunrise on Portfolio and choose <strong>Preview reel</strong>. The preview leaves your daily watch status unchanged.</li>
+            <li>For the full switch, turn on <strong>Watch before scrolling</strong>, select <strong>All day</strong> and set <strong>Return to → Shortcuts</strong>. Run <strong>Check morning brief</strong> manually in Shortcuts.</li>
+            <li>Choose <strong>Finish later</strong>, run the check again and finish the reel. After the return, one more check should leave you in Shortcuts.</li>
+          </ol>
+        </details>
+        <details id="phone">
+          <summary>On your own iPhone</summary>
+          <ol>
+            <li>Open the Xcode project. Choose <strong>CastleAMPhone</strong>, set your own bundle ID and signing team, and run the app on your connected phone.</li>
+            <li>Tap the sunrise on Portfolio, turn on <strong>Watch before scrolling</strong> and select <strong>Return to → Instagram</strong>.</li>
+            <li>In Shortcuts, go to <strong>Automation → + → App</strong>. Select Instagram. Choose <strong>Is Opened</strong> and <strong>Run Immediately</strong>.</li>
+            <li>Add <strong>Castle AM → Check morning brief</strong>. Leave <strong>Open When Run</strong> on if shown. Save, then open Instagram in your chosen window.</li>
+          </ol>
+          <p>For several apps, add <strong>Get Current App</strong> first and pass its <strong>Name</strong> to Castle. Keep Castle off the list. For unsupported return destinations, switch back manually.</p>
+        </details>
+        <details>
+          <summary>For a fresh personal update</summary>
+          <p>The Mac generates a narrated reel from market data and simulated holdings. Choose a private delivery folder on both devices. In the paired simulator, enable <strong>Prepare on Mac</strong> under Morning brief and save a time before you wake. Keep the Mac awake and the companion running.</p>
+          <p>Daily reminder is optional. The phone can play the last successful delivery when the folder is slow to sync.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><span>Historical replay · October 31, 2025</span><a href="https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/amzn-20250930xex991.htm">Amazon earnings release ↗</a></footer>
+<script>
+const films = [
+  {
+    file:'Before-the-scroll.mp4', label:'Morning redirect demonstration', time:'0:59',
+    info:'Recorded on iPhone 14 Simulator. The presenter runs the Shortcuts check by hand. On your phone, opening a selected app runs it.',
+    cues:[[0,'Pick your morning apps'],[3.9,'Run the Shortcuts check'],[8.54,'Start the brief'],[14.6,'Leave early'],[21.2,'Quit and resume'],[49.65,'Switch back after watching']]
+  },
+  {
+    file:'Castle-AM-demo.mp4', label:'Full Castle AM product demo', time:'1:30',
+    info:'Recorded on iPhone 14 Simulator with setup and rendering time shortened. The notification preview is optional.',
+    cues:[[0,'See all eight positions'],[11.6,'Watch the Amazon reel'],[46.3,'Check the filing'],[52.75,'Choose an animation style'],[69.3,'See the new cut'],[82.1,'Try the recall test']]
+  },
+  {
+    file:'../ios/Reels/morning/film.mp4', label:'Amazon earnings replay', time:'0:35',
+    info:'Original vertical reel with narration and on-screen captions. The chapter buttons on this page are for review. The morning player has no forward controls.',
+    cues:[[0,'Your daily change'],[6.06,'Amazon’s contribution'],[12.14,'Cloud revenue and profit'],[20.29,'Tesla’s contribution'],[23.29,'The other six stocks'],[30.77,'Closing balance']]
+  }
+];
+const video = document.querySelector('#movie');
+const buttons = [...document.querySelectorAll('[data-film]')];
+const list = document.querySelector('#cueList');
+const problem = document.querySelector('#problem');
+const stage = document.querySelector('.stage');
+function showPlayer(){
+  const top = document.querySelector('.selector');
+  if (innerWidth <= 760 && (top.getBoundingClientRect().top < 0 || stage.getBoundingClientRect().bottom > innerHeight)) {
+    top.scrollIntoView({block:'start'});
+  } else if (stage.getBoundingClientRect().bottom > innerHeight || stage.getBoundingClientRect().top < 0) {
+    stage.scrollIntoView({block:'center'});
+  }
+}
+let selected = 0;
+function highlight(){
+  let current = 0;
+  films[selected].cues.forEach(([at], index) => { if (at <= video.currentTime + 0.01) current = index; });
+  [...list.children].forEach((el,index) => el.setAttribute('aria-current', String(index === current)));
+}
+function playFrom(seconds) {
+  const filmID = selected;
+  if (video.readyState < 1) {
+    video.addEventListener('loadedmetadata', () => {
+      if (selected === filmID) video.currentTime = seconds;
+    }, {once:true});
+  } else video.currentTime = seconds;
+  video.play().catch(error => {
+    if (filmID === selected && error.name === 'NotSupportedError') problem.hidden = false;
+  });
+}
+function switchFilm(index) {
+  const film = films[index];
+  if(index !== selected) {
+    const resume = !video.paused;
+    video.pause();
+    selected = index;
+    problem.hidden = true;
+    video.src = film.file;
+    video.setAttribute('aria-label',film.label);
+    video.load();
+    if (resume) playFrom(0);
+  }
+  stage.classList.toggle('portrait',index === 2);
+  document.querySelector('#direct').href = film.file;
+  document.querySelector('#about').textContent = film.info;
+  document.querySelector('#chapters').textContent = 'Chapters · ' + film.time;
+  buttons.forEach((button,n) => button.setAttribute('aria-pressed', String(index === n)));
+  list.replaceChildren();
+  for (const [seconds, name] of film.cues) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'clip';
+    const at = Math.round(seconds);
+    item.innerHTML = '<time></time><span></span><svg aria-hidden="true" viewBox="0 0 10 10"><path fill="currentColor" d="M1 0L10 5 1 10Z"/></svg>';
+    item.querySelector('time').textContent = Math.floor(at/60) + ':' + String(at%60).padStart(2,'0');
+    item.querySelector('span').textContent = name;
+    item.addEventListener('click', () => {
+      playFrom(seconds);
+      showPlayer();
+    });
+    list.append(item);
+  }
+  highlight();
+}
+buttons.forEach((button,i) => button.addEventListener('click', () => {
+  switchFilm(i);
+  showPlayer();
+}));
+video.addEventListener('timeupdate',highlight);
+video.addEventListener('seeked',highlight);
+video.addEventListener('error', () => problem.hidden=false);
+video.addEventListener('loadeddata', () => problem.hidden=true);
+document.querySelectorAll('nav a').forEach(link => link.addEventListener('click', () => video.pause()));
+document.querySelector('a[href="#setup"]').addEventListener('click', () => {
+  document.querySelector('#mac').open = false;
+  document.querySelector('#phone').open = true;
+});
+switchFilm(0);
+</script>
+</body>
+</html>

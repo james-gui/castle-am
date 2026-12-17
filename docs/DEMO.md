@@ -1,5 +1,7 @@
 # Castle AM walkthrough
 
+Open [Watch.html](Watch.html) in your browser from the extracted source. Keep the folder structure intact. Choose **App switch**, **Full demo** or **Reel** and select a chapter to start there. The review player lets you jump around. The actual morning player requires linear playback by default.
+
 ## Start with the first scroll
 
 [Watch the 59-second demo](Before-the-scroll.mp4?raw=true) · [English captions](Before-the-scroll.srt) · [Run it yourself](MORNING.md)

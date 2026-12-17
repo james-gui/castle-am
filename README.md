@@ -8,6 +8,8 @@ Castle turns the biggest changes in your account into a short, narrated video. T
 
 [Watch the 59-second switch](docs/Before-the-scroll.mp4?raw=true) · [Set up an iPhone](docs/MORNING.md) · [Full product demo](docs/Castle-AM-demo.mp4?raw=true) · [Demo guide](docs/DEMO.md)
 
+For an offline walkthrough, open [docs/Watch.html](docs/Watch.html) in a browser after extracting the source. It includes the app switch, the full demo and the original reel with clickable chapters.
+
 <img src="docs/assets/portfolio.png" width="252" alt="Portfolio balance, history and daily gain"> <img src="docs/assets/impact.png" width="252" alt="Daily impact with Amazon's gain and the other seven stocks' loss"> <img src="docs/assets/brief.png" width="252" alt="Amazon packages moving through a warehouse in the narrated reel">
 
 ## Try Castle AM
