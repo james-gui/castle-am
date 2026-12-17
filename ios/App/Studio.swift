@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct Studio: View {
@@ -215,7 +216,64 @@ struct Studio: View {
   }
 }
 
+@MainActor
+private final class VoicePreview: NSObject, ObservableObject, AVAudioPlayerDelegate {
+  @Published private(set) var playing = false
+  @Published private(set) var error: String?
+  private var player: AVAudioPlayer?
+
+  func toggle(_ name: String) {
+    if playing {
+      stop()
+      return
+    }
+    error = nil
+    guard
+      let url = Bundle.main.url(
+        forResource: name, withExtension: "m4a", subdirectory: "VoiceSamples")
+    else {
+      error = "This preview is missing. You can still make a reel."
+      return
+    }
+    do {
+      let sound = try AVAudioPlayer(contentsOf: url)
+      player = sound
+      sound.delegate = self
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.playback, mode: .spokenAudio)
+      try session.setActive(true)
+      guard sound.play() else { throw URLError(.cannotDecodeContentData) }
+      playing = true
+    } catch {
+      stop()
+      self.error = "Couldn’t play the sample. Check your audio output and try again."
+    }
+  }
+
+  func stop() {
+    guard let player else { return }
+    player.delegate = nil
+    player.stop()
+    self.player = nil
+    playing = false
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    let finished = ObjectIdentifier(player)
+    Task { @MainActor [weak self] in
+      guard let self, let current = self.player, ObjectIdentifier(current) == finished else {
+        return
+      }
+      self.stop()
+      if !flag { self.error = "Couldn’t finish the preview. Try again." }
+    }
+  }
+}
+
 struct VoiceSheet: View {
+  @Environment(\.scenePhase) private var phase
+  @StateObject private var preview = VoicePreview()
   @EnvironmentObject private var library: Library
   @Environment(\.dismiss) private var dismiss
   var body: some View {
@@ -228,8 +286,35 @@ struct VoiceSheet: View {
             Text("Heart").tag("heart")
             Text("Michael").tag("michael")
           }.pickerStyle(.segmented)
-          SmallNote(
-            library.options.voice == "heart" ? "Bright and conversational" : "Measured and clear")
+          Button {
+            preview.toggle(library.options.voice)
+          } label: {
+            HStack(spacing: 12) {
+              Image(systemName: preview.playing ? "stop.fill" : "play.fill")
+                .font(.system(size: 13, weight: .bold))
+                .frame(width: 34, height: 34)
+                .background(Color.mintGreen.opacity(0.14), in: Circle())
+                .foregroundStyle(Color.mintGreen)
+              VStack(alignment: .leading, spacing: 3) {
+                Text(
+                  preview.playing
+                    ? "Stop preview" : "Listen to " + library.options.voice.capitalized
+                )
+                .font(.system(size: 15, weight: .semibold))
+                Text(
+                  library.options.voice == "heart"
+                    ? "Bright and conversational" : "Measured and clear"
+                )
+                .font(.footnote).foregroundStyle(Color.labelSoft)
+              }
+              Spacer()
+              Image(systemName: "waveform").symbolEffect(
+                .variableColor.iterative, isActive: preview.playing
+              )
+              .foregroundStyle(preview.playing ? Color.mintGreen : Color.hint)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+          }.buttonStyle(SoftPress())
+          if let error = preview.error { SmallNote(error) }
           Toggle("Background music", isOn: $library.options.music).font(.headline).tint(
             Color.mintGreen
           )
@@ -246,7 +331,18 @@ struct VoiceSheet: View {
           Button("Done") { dismiss() }.buttonStyle(ActionStyle()).padding(.top, 8)
         }.padding(.horizontal, 20).padding(.vertical, 15)
       }
-    }.presentationDetents([.fraction(0.72), .large])
+    }.presentationDetents([.fraction(0.78), .large])
+      .onDisappear { preview.stop() }
+      .onChange(of: library.options.voice) { _, _ in preview.stop() }
+      .onChange(of: phase) { _, value in if value != .active { preview.stop() } }
+      .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification))
+    {
+      if $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        == AVAudioSession.InterruptionType.began.rawValue
+      {
+        preview.stop()
+      }
+    }
       .onChange(of: library.options) { _, _ in library.saveOptions() }
   }
 }
