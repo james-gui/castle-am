@@ -1,6 +1,57 @@
 import copy
 import unittest
-from server import brief as b, director, market
+
+from server import brief as b
+from server import director, market
+
+
+def portfolio(*changes, news=(), starting=None):
+    """Synthetic, cent-accurate positions. No provider or cache required."""
+    starting = starting or [1000] * len(changes)
+    rows = []
+    names = ["Pine", "Birch", "Cedar", "Oak"]
+    for i, (start, change) in enumerate(zip(starting, changes, strict=True)):
+        name = names[i] if i < len(names) else f"Firm {i}"
+        value = round(start + change, 2)
+        shares = i + 1
+        rows.append(
+            dict(
+                name=name,
+                symbol=name.upper() if i < len(names) else f"X{i}",
+                shares=shares,
+                value=value,
+                change=change,
+                changePct=100 * change / start,
+                history=[start / shares, value / shares],
+            )
+        )
+    previous = sum(starting)
+    delta = round(sum(changes), 2)
+    total = round(previous + delta, 2)
+    return dict(
+        provider="Massive",
+        asOf="2025-04-04",
+        fetchedAt="2025-04-05T02:00:00Z",
+        change=delta,
+        changePct=100 * delta / previous,
+        total=total,
+        previousTotal=previous,
+        history=[previous, total],
+        holdings=rows,
+        news=list(news),
+    )
+
+
+def article(title, symbol="PINE", published="2025-04-04T20:00:00Z"):
+    return dict(
+        id="story-" + symbol,
+        title=title,
+        symbol=symbol,
+        source="Example News",
+        publishedAt=published,
+        summary="",
+        url="https://example.org/" + symbol,
+    )
 
 
 class BriefTests(unittest.TestCase):
@@ -23,24 +74,129 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(cuts[2]["topic"], "cloud")
 
     def test_filings_do_not_imply_causality(self):
-        self.data["provider"] = "Private test"
-        self.data["news"] = [
-            dict(symbol="NVDA", title="Nvidia filed its 10-Q. Will it rally?", source="Example")
-        ]
-        h = next(x for x in self.data["holdings"] if x["symbol"] == "NVDA")
-        h["change"] = 1000
-        _, cuts = b.script(self.data, self.prefs)
-        self.assertEqual(cuts[1]["symbol"], "NVDA")
-        self.assertIn("quarterly report", cuts[2]["text"])
-        self.assertNotIn("rally", cuts[2]["text"])
-        self.assertNotIn("because", cuts[2]["text"])
+        filing = article("Birch just filed its 10-Q. Will it rally?", "BIRCH")
+        data = portfolio(-85, -30, 15, news=[filing])
+        for length in ("quick", "full"):
+            _, cuts = b.script(data, {**self.prefs, "length": length})
+            (event,) = (cut for cut in cuts if "source" in cut)
+            self.assertEqual(event["symbol"], "BIRCH")
+            self.assertEqual(event["source"], filing)
+            self.assertEqual(event["stat"], "10-Q")
+            self.assertIn("Example News", event["text"])
+            self.assertIn("Birch filed its quarterly report", event["text"])
+            self.assertNotRegex(" ".join(c["text"] for c in cuts), r"rally|because|sales|expenses|risks")
+            if length == "quick":
+                self.assertIn("85% OF NET LOSS", cuts[1]["label"])
 
     def test_no_headline_no_claim(self):
-        self.data["news"] = []
-        self.data["provider"] = "Test"
-        _, cuts = b.script(self.data, self.prefs)
+        _, cuts = b.script(portfolio(55, -20, 4), self.prefs)
         self.assertIn("Position size", [s["title"] for s in cuts])
         self.assertFalse(any("source" in s for s in cuts))
+
+    def test_only_recent_completed_issuer_actions(self):
+        selected = article("Birch launches a new mapping service", "BIRCH")
+        data = portfolio(
+            70,
+            -20,
+            5,
+            news=[
+                article("Pine filed its Form 10-Q", published="2025-04-04T22:00:00Z"),
+                article("Pine opened an office in Denver", published="2025-04-02T22:00:00Z"),
+                selected,
+            ],
+        )
+        _, cuts = b.script(data, self.prefs)
+        (event,) = (cut for cut in cuts if "source" in cut)
+        self.assertEqual(event["source"], selected)
+        self.assertEqual(event["text"], "Example News says Birch launches a new mapping service.")
+        _, stale = b.script(dict(data, stale=True), self.prefs)
+        self.assertIn(data["asOf"], stale[0]["text"])
+        self.assertFalse(any("source" in s for s in stale))
+
+    def test_skip_forecasts_mistagged_dated_or_incomplete_reports(self):
+        bad = [
+            article("Cedar filed its 10-Q"),
+            article("Could Pine win a contract?"),
+            article("Pine announces plans to acquire a rival"),
+            article("Pine launches a new phone after shares surge"),
+            article("Pine reports earnings guidance for next year"),
+            article("Pine opened a store", published="2025-04-05T03:00:00Z"),
+            article("Pine opened a store", published="2025-03-29T10:00:00Z"),
+            article("Pine opened a store", published="unverified"),
+            article("Pine opened a store", published="2025-04-04T12:00:00"),
+            dict(article("Pine filed its 10-Q"), url=""),
+            dict(article("Pine filed its 10-Q"), source=""),
+        ]
+        _, cuts = b.script(portfolio(-15, 3, news=bad), self.prefs)
+        self.assertFalse(any("source" in s for s in cuts))
+
+    def test_contribution_and_starting_weight_are_distinct(self):
+        for sign, result in ((1, "gain"), (-1, "loss")):
+            data = portfolio(75 * sign, 35 * sign, -10 * sign, starting=[500, 1000, 1000])
+            original = copy.deepcopy(data)
+            title, cuts = b.script(data, self.prefs)
+            self.assertIn(result, title)
+            self.assertIn("2 of 3", cuts[0]["text"])
+            self.assertIn("15%", cuts[1]["text"])
+            self.assertIn("1 share ", cuts[1]["text"])
+            self.assertEqual(cuts[2]["stat"], "75%")
+            self.assertIn("20% of your starting balance", cuts[2]["text"])
+            self.assertIn("75% of your net " + result, cuts[2]["text"])
+            self.assertIn("3.5%", cuts[3]["text"])
+            self.assertIn("$35", cuts[3]["text"])
+            self.assertEqual(cuts[-1]["value"], data["total"])
+            self.assertEqual(data, original)
+
+    def test_offsetting_and_opposite_moves(self):
+        title, cuts = b.script(portfolio(-90, 65, 40), self.prefs)
+        self.assertIn("gain despite Pine", title)
+        self.assertIn("STARTING WEIGHT", cuts[2]["label"])
+        title, cuts = b.script(portfolio(-90, 35, 5), self.prefs)
+        self.assertIn("offset Pine’s loss", title)
+        self.assertNotIn("225%", cuts[2]["text"])
+        self.assertEqual(cuts[0]["stat"], "−$50.00")
+        _, cuts = b.script(portfolio(90, 50, -40, -25), self.prefs)
+        self.assertIn("Cedar lost $40", cuts[-2]["text"])
+        self.assertEqual(cuts[-2]["stat"], "−$65.00")
+
+    def test_ties_flat_closes_and_offsetting_remainders(self):
+        title, cuts = b.script(portfolio(10, 10, -5, 5), self.prefs)
+        self.assertIn("tie", title)
+        self.assertIn("canceled out", cuts[-2]["text"])
+        for changes, phrase in [((20, -20), "matched"), ((0, 0, 0), "held steady")]:
+            title, cuts = b.script(portfolio(*changes), self.prefs)
+            self.assertIn("flat", cuts[0]["text"])
+            self.assertIn(phrase, cuts[0]["text"])
+            self.assertEqual(cuts[0]["stat"], "$0.00")
+            self.assertNotRegex(title, r"\b(biggest|led)\b")
+            self.assertFalse(any("net gain" in s["text"] or "net loss" in s["text"] for s in cuts))
+
+    def test_tiny_move_one_mover_single_holding(self):
+        title, cuts = b.script(portfolio(-0.01, 0, 0), self.prefs)
+        self.assertIn("Only Pine", title)
+        self.assertEqual(cuts[1]["stat"], "−$0.01")
+        self.assertIn("fell less than 0.01%", cuts[1]["text"])
+        self.assertNotIn("second", [s["id"] for s in cuts])
+        self.assertIn("other 2 holdings held steady", cuts[-2]["text"])
+        for length in ("quick", "full"):
+            _, cuts = b.script(portfolio(0.25), {**self.prefs, "length": length})
+            self.assertTrue(cuts[0]["label"].endswith("1 STOCK"))
+            self.assertNotIn("other 0", " ".join(cut["text"] for cut in cuts))
+            self.assertEqual(cuts[-1]["stat"], "$1,000.25")
+            self.assertIn("$1,000.25", cuts[-1]["text"])
+
+    def test_large_portfolio_includes_every_cent_and_fits_six_recap_cells(self):
+        data = portfolio(50.43, -30.31, *[0.11, -0.08] * 60)
+        _, cuts = b.script(data, self.prefs)
+        self.assertIn("122 STOCKS", cuts[0]["label"])
+        self.assertEqual(cuts[1]["topic"], "finance")
+        recap = cuts[-2]
+        self.assertEqual(recap["label"], "REMAINING 120  /  COMBINED")
+        self.assertEqual(len(recap["parts"]), 6)
+        self.assertEqual(recap["parts"][-1]["symbol"], "OTHERS")
+        self.assertAlmostEqual(sum(p["change"] for p in recap["parts"]), recap["delta"])
+        self.assertAlmostEqual(cuts[1]["delta"] + cuts[3]["delta"] + recap["delta"], data["change"])
+        self.assertTrue(all(len(s["label"]) <= 34 and len(s["text"]) <= 135 for s in cuts))
 
     def test_shorter_script(self):
         _, full = b.script(self.data, self.prefs)
