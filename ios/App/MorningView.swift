@@ -34,7 +34,7 @@ struct MorningRedirectSettings: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
           Text(
-            "Finish one reel before your first scroll. If you leave early, the next app on your list brings you back where you left off."
+            "Watch one portfolio reel before you scroll. Leave early and the next app on your list brings you back to the same spot."
           )
           .font(.subheadline).foregroundStyle(Color.labelSoft).lineSpacing(3)
           VStack(spacing: 0) {
@@ -72,18 +72,7 @@ struct MorningRedirectSettings: View {
             Text(issue).font(.footnote).foregroundStyle(Color.loss).accessibilityAddTraits(
               .isStaticText)
           }
-          if window.enabled {
-            today
-            VStack(alignment: .leading, spacing: 7) {
-              Toggle("Allow skipping", isOn: $allowSkip)
-                .font(.system(size: 16, weight: .medium)).tint(.mintGreen)
-              SmallNote(
-                allowSkip
-                  ? "Leave early and wait five seconds to skip for the day."
-                  : "Only finishing clears today’s reel. You can pause and come back later."
-              )
-            }.padding(16).tile(17)
-          }
+          if window.enabled { today }
           VStack(alignment: .leading, spacing: 9) {
             VStack(spacing: 0) {
               HStack {
@@ -96,6 +85,16 @@ struct MorningRedirectSettings: View {
               Hairline()
               Toggle("Return automatically", isOn: $automatic).tint(.mintGreen)
                 .padding(.vertical, 13)
+              if window.enabled {
+                Hairline()
+                Toggle("Allow skipping", isOn: $allowSkip).tint(.mintGreen)
+                  .padding(.top, 13).padding(.bottom, 5)
+                SmallNote(
+                  allowSkip
+                    ? "Leave early and wait five seconds to skip for the day."
+                    : "Finish the reel to clear it for today. You can pause and come back later."
+                ).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14)
+              }
             }.font(.system(size: 16, weight: .medium)).padding(.horizontal, 16).tile(17)
             SmallNote(
               destination == .previous
@@ -119,7 +118,7 @@ struct MorningRedirectSettings: View {
             }.buttonStyle(ActionStyle(filled: false))
           }
           SmallNote(
-            "Choose your apps in Apple Shortcuts. Preview plays a saved reel without using today’s redirect or switching apps automatically."
+            "Preview plays a saved reel without using today’s redirect or switching apps."
           )
         }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 28)
       }.scrollIndicators(.hidden)
@@ -147,7 +146,7 @@ struct MorningRedirectSettings: View {
     case .unclaimed:
       HStack(spacing: 8) {
         Image(systemName: "sunrise").foregroundStyle(Color.mintGreen)
-        Text("App selection happens in Shortcuts.").font(.subheadline)
+        Text("Choose your apps in Shortcuts.").font(.subheadline)
       }
     case .unfinished, .claimed:
       if status == .claimed {
@@ -162,8 +161,7 @@ struct MorningRedirectSettings: View {
             refreshStatus()
             return
           }
-          let visit = MorningVisit(
-            destination: destination, autoReturn: automatic && status == .unfinished, pass: pass)
+          let visit = MorningVisit(destination: .previous, pass: pass, inApp: true)
           Task { await library.beginVisit(visit) }
         } catch { issue = "Couldn’t open the morning reel. Try again after unlocking your iPhone." }
       } label: {

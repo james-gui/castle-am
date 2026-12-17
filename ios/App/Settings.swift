@@ -88,14 +88,14 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 13) {
           Heading("Preferences")
           VStack(spacing: 0) {
+            row("Morning redirect", "sunrise", redirectStatus) { redirect = true }
+            Hairline()
             row(
               "Morning brief", "bell",
               library.options.enabled
                 ? morningDate(library.options.minute).formatted(date: .omitted, time: .shortened)
                 : "Off"
             ) { morning = true }
-            Hairline()
-            row("Morning redirect", "sunrise", redirectStatus) { redirect = true }
             Hairline()
             row(
               "Market data", "chart.line.uptrend.xyaxis",

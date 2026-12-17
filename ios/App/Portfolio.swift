@@ -114,7 +114,8 @@ struct Portfolio: View {
   @State private var jump: (Episode, Double)?
   @State private var edition = false
   @State private var sort: Order = .impact
-  @State private var daily = false
+  @State private var redirect = false
+  @State private var redirectOn = false
   enum Order: String, CaseIterable {
     case impact = "Daily impact"
     case value = "Position value"
@@ -156,9 +157,10 @@ struct Portfolio: View {
           }.buttonStyle(SoftPress())
             .accessibilityLabel("Market data, " + editionLabel + ", " + dateLabel(book.asOf))
           RoundAction(
-            "Morning reminder", library.options.enabled ? "bell.badge.fill" : "bell",
-            selected: library.options.enabled, size: 34
-          ) { daily = true }
+            "Morning redirect", redirectOn ? "sunrise.fill" : "sunrise",
+            selected: redirectOn, size: 34
+          ) { redirect = true }
+          .accessibilityValue(redirectOn ? "On" : "Off")
         }.padding(.trailing, -5)
           .padding(.top, 6)
         Balance(
@@ -254,7 +256,14 @@ struct Portfolio: View {
       }
       .sheet(item: $detail) { holding in PositionSheet(asset: holding, book: book).castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
-      .sheet(isPresented: $daily) { MorningSheet().castleSheet() }
+      .onAppear { refreshRedirect() }
+      .sheet(isPresented: $redirect, onDismiss: refreshRedirect) {
+        MorningRedirectSettings().castleSheet()
+      }
+  }
+
+  private func refreshRedirect() {
+    redirectOn = (try? MorningGate.device.load().enabled) == true
   }
 }
 
