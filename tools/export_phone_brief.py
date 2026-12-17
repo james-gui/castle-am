@@ -244,6 +244,16 @@ def encode(document):
     return data
 
 
+def package(close, film, video, cover, token):
+    """Shared format and checks for an authenticated export or a just-rendered local reel."""
+    require(0 < len(video) <= MAX_MOVIE and 0 < len(cover) <= MAX_COVER)
+    verify_media(video, cover, film["duration"])
+    payload = dict(version=1, market=encode(close), episode=encode(film), video=video, cover=cover)
+    data = plistlib.dumps(payload, fmt=plistlib.FMT_BINARY)
+    require(all(marker not in data for marker in (token, b"Bearer ", b"file://", b"/Users/", b"/private/")))
+    return data
+
+
 def target(output, day):
     path = Path(output).expanduser() if output else Path.home() / "Downloads" / f"Castle AM {day}.castlebrief"
     parent = path.parent.resolve()
@@ -266,12 +276,9 @@ def export(output=None):
     base = "/file/" + film["id"] + "/"
     video = get(token, base + "film.mp4", "video/mp4", MAX_MOVIE)
     cover = get(token, base + "cover.jpg", "image/jpeg", MAX_COVER)
-    verify_media(video, cover, film["duration"])
+    data = package(close, film, video, cover, token)
     # A refresh, deletion or later render can race a large download.
     require(metadata(token) == (close, film), "The close or selected reel changed. Run the export again.")
-    payload = dict(version=1, market=encode(close), episode=encode(film), video=video, cover=cover)
-    data = plistlib.dumps(payload, fmt=plistlib.FMT_BINARY)
-    require(all(marker not in data for marker in (token, b"Bearer ", b"file://", b"/Users/", b"/private/")))
     # Create-only publication avoids following or replacing an existing file or symlink.
     with tempfile.NamedTemporaryFile(dir=destination.parent) as temp:
         os.fchmod(temp.fileno(), 0o600)

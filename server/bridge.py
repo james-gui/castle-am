@@ -161,9 +161,7 @@ def _validate_episode(doc, ident):
         raise ValueError()
     brief.preferences({k: doc[k] for k in ("style", "music", "voice", "length")})
     date.fromisoformat(doc["asOf"])
-    created = datetime.fromisoformat(doc["createdAt"])
-    if created.tzinfo is None:
-        raise ValueError()
+    created = market._timestamp(doc["createdAt"])
     for part in doc["chapters"]:
         if not _fields(part, ("id", "symbol", "text", "title", "stat"), ("at", "duration")):
             raise ValueError()
@@ -482,7 +480,6 @@ class Bridge:
             _private(self.films)
             episode = self.render(snapshot, prefs, self.films, self._progress)
             self._finish(status="ready", phase="Ready", progress=1.0, episode=episode["id"])
-            return
         except Cancelled:
             pass
         except market.MarketError:
@@ -492,6 +489,16 @@ class Bridge:
                 error = STORAGE
         except Exception:  # noqa: BLE001 — renderer errors can include private data
             error = RENDER
+        else:
+            if not replay:
+                # Outside the job lock. A missing folder or failed sync cannot undo a ready reel.
+                try:
+                    from . import phone_publication
+
+                    phone_publication.publish(self, snapshot, prefs, episode)
+                except Exception:  # noqa: BLE001 — never forward a local path or provider text
+                    pass
+            return
         with self.lock:
             if self.cancelled.is_set():
                 self._finish(status="cancelled", phase="Cancelled")
