@@ -18,42 +18,59 @@ How did one stock move more than all
 eight together?
 
 5
-00:00:14,600 --> 00:00:17,228
-You can pause, but you can’t scrub
-ahead.
+00:00:14,600 --> 00:00:18,212
+Skipping is off by default. I’ll tap
+Finish Later.
 
 6
-00:00:17,228 --> 00:00:20,006
-Skipping takes a deliberate five-second
-wait.
+00:00:18,212 --> 00:00:21,152
+My portfolio shows 28 seconds left.
 
 7
-00:00:20,006 --> 00:00:24,116
-I quit Castle nine seconds in. Let’s
-run the check again.
+00:00:21,152 --> 00:00:23,887
+I’ll quit Castle and run the check
+again.
 
 8
-00:00:24,133 --> 00:00:27,518
-Same story. Exactly where I left off.
+00:00:24,000 --> 00:00:27,025
+Same story. Right where I left off.
 
 9
-00:00:27,533 --> 00:00:31,763
+00:00:27,067 --> 00:00:28,277
+Here’s the twist.
+
+10
+00:00:28,277 --> 00:00:32,184
+Amazon’s cloud business brought in just
+18% of sales.
+
+11
+00:00:32,184 --> 00:00:35,222
+Its share of operating profit? Nearly
+two thirds.
+
+12
+00:00:35,222 --> 00:00:38,222
+Tesla also added $198.
+
+13
+00:00:38,222 --> 00:00:42,452
 Of the remaining six, Meta cost you
 $145.
 
-10
-00:00:31,763 --> 00:00:35,012
+14
+00:00:42,452 --> 00:00:45,701
 All six together cost you $269.
 
-11
-00:00:35,012 --> 00:00:38,900
+15
+00:00:45,701 --> 00:00:49,633
 That leaves you with $44,279.
 
-12
-00:00:41,630 --> 00:00:43,609
+16
+00:00:53,163 --> 00:00:55,141
 Now I’m back in Shortcuts.
 
-13
-00:00:43,609 --> 00:00:47,028
+17
+00:00:55,141 --> 00:00:58,560
 One more check, and it leaves me alone
 for the day.
