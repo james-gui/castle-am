@@ -606,6 +606,20 @@ final class Library: ObservableObject {
     deliveryBlocked = false
     await queueDelivery(.firstOpen(entry.id))
   }
+  /// A voluntary resume is still one linear viewing. It stays in Castle at
+  /// the end, even if a subsequent app-triggered visit would switch back.
+  func resumeFromCard(_ shown: MorningPass) async {
+    guard active, visit == nil, playback == nil, !deliveryPending, pendingPlay == nil,
+      shown.filmID != nil else { return }
+    do {
+      guard let pass = try MorningGate.device.recoverHandoff(resuming: true, matching: shown.token)
+      else { return }
+      await beginVisit(MorningVisit(destination: .previous, pass: pass, inApp: true))
+    } catch {
+      announce("Couldn’t resume. Try again in Settings → Morning redirect.")
+    }
+  }
+
   func retryVisit(_ id: UUID) async {
     guard visit?.id == id, visitFilm == nil, !visitNeedsNewReel, !deliveryPending else { return }
     visitError = nil

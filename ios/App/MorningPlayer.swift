@@ -163,7 +163,9 @@ struct MorningPlayback: View {
             .monospacedDigit().foregroundStyle(Color.labelSoft)
           Spacer()
           Label(
-            visit.destination == .previous ? "Finish to return" : "Then " + visit.destination.label,
+            visit.inApp
+              ? "Morning reel" : visit.destination == .previous
+                ? "Finish to return" : "Then " + visit.destination.label,
             systemImage: "lock"
           ).foregroundStyle(Color.mintGreen)
         }.font(.system(size: 14, weight: .medium))
@@ -441,7 +443,7 @@ private struct MorningFinish: View {
       Text(outcome.detail).font(.body).foregroundStyle(Color.labelSoft)
         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
       Spacer()
-      if canReturn {
+      if canReturn && !visit.inApp {
         if visit.destination == .previous {
           Label("Swipe right along the bottom edge to switch back.", systemImage: "arrow.right")
             .font(.subheadline).foregroundStyle(Color.labelSoft)
@@ -455,7 +457,7 @@ private struct MorningFinish: View {
           }.buttonStyle(ActionStyle()).disabled(trying)
         }
       }
-      Button(canReturn ? "Stay in Castle" : "Close") {
+      Button(canReturn && !visit.inApp ? "Stay in Castle" : "Close") {
         interrupted = true
         library.endVisit(visit.id)
       }.buttonStyle(ActionStyle(filled: !canReturn || visit.destination == .previous))

@@ -67,14 +67,16 @@ struct MorningVisit: Identifiable, Equatable, Sendable {
   let preview: Bool
   let autoReturn: Bool
   let pass: MorningPass?
+  let inApp: Bool
 
   init(
     destination: ReturnApp, preview: Bool = false, autoReturn: Bool = false,
-    day: String = DeliveryRequest.localDay(), pass: MorningPass? = nil
+    day: String = DeliveryRequest.localDay(), pass: MorningPass? = nil, inApp: Bool = false
   ) {
-    self.destination = destination
+    self.inApp = inApp
+    self.destination = inApp ? .previous : destination
     self.preview = preview
-    self.autoReturn = autoReturn && destination != .previous && !preview
+    self.autoReturn = autoReturn && destination != .previous && !preview && !inApp
     self.pass = preview ? nil : pass
     self.day = day
   }

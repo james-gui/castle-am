@@ -248,13 +248,21 @@ struct BriefPoster: View {
   var expanded = false
   var saved = 0.0
   var waiting = false
+  var morning = false
+  private var action: String {
+    guard let item else { return "Create reel" }
+    if morning {
+      return "Resume  ·  " + timeText(ceil(max(0, item.duration - saved))) + " left"
+    }
+    return (saved > 0 ? "Resume" : "Play") + "  ·  " + item.watchTime
+  }
   var body: some View {
     let day = item?.asOf ?? market.asOf
     let historical = item?.replay ?? market.replay
     VStack(alignment: .leading, spacing: expanded ? 16 : 10) {
       HStack(spacing: 6) {
         Image(systemName: "waveform").font(.system(size: 14, weight: .semibold))
-        Overline(historical ? "Replay" : "Daily brief")
+        Overline(morning ? (historical ? "Morning replay" : "Morning reel") : historical ? "Replay" : "Daily brief")
         if expanded {
           Text("·").font(.caption.bold())
           Overline(dateLabel(day))
@@ -275,7 +283,7 @@ struct BriefPoster: View {
           Image(systemName: item == nil ? "plus" : "play.fill").font(
             .system(size: 11, weight: .bold))
         }
-        Text(item.map { (saved > 0 ? "Resume" : "Play") + "  ·  " + $0.watchTime } ?? "Create reel")
+        Text(action)
           .font(.system(size: expanded ? 15 : 13, weight: .semibold)).monospacedDigit()
       }.padding(.horizontal, expanded ? 17 : 14).frame(height: expanded ? 40 : 34)
         .foregroundStyle(Color.base).background(Color.mintGreen, in: Capsule()).padding(

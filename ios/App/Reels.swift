@@ -57,17 +57,8 @@ struct ReelLibrary: View {
           }.buttonStyle(SoftPress())
         }
         if let item = first {
-          let saved = library.savedTimes[item.id] ?? 0
           VStack(spacing: 12) {
-            Button {
-              Task { await library.play(item, from: saved) }
-            } label: {
-              BriefPoster(
-                item: item, market: library.current, expanded: true, saved: saved,
-                waiting: library.pendingPlay == item.id)
-            }.buttonStyle(SoftPress())
-              .accessibilityLabel(
-                (saved > 0 ? "Resume " : "Play ") + item.displayTitle + ", " + item.watchTime)
+            BriefCard(item: item, book: library.current, expanded: true)
             HStack(spacing: 10) {
               Button {
                 add = true

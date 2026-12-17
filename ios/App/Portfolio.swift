@@ -260,15 +260,63 @@ struct Portfolio: View {
 
 struct BriefCard: View {
   @EnvironmentObject private var library: Library
+  @Environment(\.scenePhase) private var phase
+  @State private var pending: MorningPass?
   let item: Episode?
   let book: Market
+  var expanded = false
+
+  private var matching: MorningPass? {
+    guard let item, pending?.filmID == item.id else { return nil }
+    return pending
+  }
+  private var saved: Double {
+    if let matching { return matching.seconds }
+    guard expanded, let item else { return 0 }
+    return library.savedTimes[item.id] ?? 0
+  }
+  private var label: String {
+    guard let item else { return "Create a reel" }
+    if matching != nil {
+      return "Resume morning reel. " + item.displayTitle + ". "
+        + timeText(ceil(max(0, item.duration - saved))) + " left"
+    }
+    if !expanded { return "Play brief. " + item.displayTitle + ". " + item.watchTime }
+    return (saved > 0 ? "Resume " : "Play ") + item.displayTitle + ", " + item.watchTime
+  }
+  private func refresh() {
+    pending = try? MorningGate.device.pending()
+  }
+  private func resume(_ pass: MorningPass) {
+    Task {
+      await library.resumeFromCard(pass)
+      if library.visit == nil { refresh() }
+    }
+  }
+
   var body: some View {
-    Button {
-      if let item { Task { await library.play(item) } } else { library.makingReel = true }
-    } label: {
-      BriefPoster(item: item, market: book, waiting: library.pendingPlay != nil)
-    }.buttonStyle(SoftPress()).accessibilityLabel(
-      item.map { "Play brief. " + $0.displayTitle + ". " + $0.watchTime } ?? "Create a reel")
+    VStack(spacing: 8) {
+      Button {
+        if let matching { resume(matching) }
+        else if let item { Task { await library.play(item, from: saved) } }
+        else { library.makingReel = true }
+      } label: {
+        BriefPoster(
+          item: item, market: book, expanded: expanded, saved: saved,
+          waiting: library.pendingPlay != nil && (!expanded || library.pendingPlay == item?.id),
+          morning: matching != nil)
+      }.buttonStyle(SoftPress()).accessibilityLabel(label)
+      if !expanded, matching == nil, let pending, pending.filmID != nil {
+        // A later market update can change the hero while the earlier reel
+        // still owns the checkpoint. Do not put its time on the new cover.
+        Button { resume(pending) } label: {
+          Label("Resume earlier morning reel", systemImage: "play.circle")
+            .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+        }
+      }
+    }
+    .onChange(of: phase, initial: true) { _, state in if state == .active { refresh() } }
+    .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh() }
   }
 }
 

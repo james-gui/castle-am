@@ -389,7 +389,19 @@ struct PhoneTests {
     try check(
       saved?.filmID == sample.episode.id && saved?.seconds == 8.125,
       "Finish later cleared the requirement or lost the current position")
+    guard let saved else { throw Failure("No checkpoint to display on the portfolio") }
+    await first.resumeFromCard(saved)
+    guard let resumed = first.visit else { throw Failure("Resume button didn't open the player") }
+    try check(
+      resumed.inApp && !resumed.autoReturn && resumed.destination == .previous
+        && resumed.pass?.token != saved.token && first.seekingChapter == 8.125
+        && first.visitFilm?.id == sample.episode.id,
+      "Manual resume lost the original movie, position or in-app return")
+    first.pauseVisit(resumed.id)
+    await first.resumeFromCard(saved)
+    try check(first.visit == nil, "A stale tap replaced a newer morning session")
     first.deactivate()
+    print("Paused portfolio card resumed in Castle and rejected a stale second tap")
 
     var later = sample
     later.episode.id = "22222222222222222222222222222222"
