@@ -31,6 +31,7 @@ jobs:
           "$RUNNER_TEMP/reference-tests"
           cat ios/App/Comparison.swift tests/comparison/main.swift | xcrun swift -swift-version 5 -
           tests/delivery/run.sh
+          tests/morning/run.sh
           ditto -c -k --keepParent "$APP" artifacts/CastleAM-Simulator.zip
           mkdir -p "$RUNNER_TEMP/Unpacked"
           ditto -x -k artifacts/CastleAM-Simulator.zip "$RUNNER_TEMP/Unpacked"
