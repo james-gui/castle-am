@@ -113,6 +113,7 @@ struct Balance: View {
   var values: [Double]
   var hideable = false
   var height: CGFloat = 150
+  var impact: (() -> Void)?
   @EnvironmentObject private var library: Library
   @State private var range: Window = .quarter
   @State private var cursor: Int?
@@ -142,7 +143,22 @@ struct Balance: View {
           }.accessibilityLabel(hidden ? "Show balances" : "Hide balances").foregroundStyle(
             Color.hint)
         }
-        Spacer()
+        Spacer(minLength: 3)
+        if let impact {
+          let day = library.current
+          let move = Color.movement(day.change)
+          Button(action: impact) {
+            HStack(spacing: 4) {
+              Text("1D").font(.system(size: 11, weight: .bold))
+              Text(hidden ? percent(day.changePct) : money(day.change, signed: true))
+                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+              Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+            }.frame(height: 27).padding(.horizontal, 10)
+              .background(move.opacity(0.12), in: Capsule()).foregroundStyle(move)
+              .lineLimit(1).minimumScaleFactor(0.75)
+          }.buttonStyle(SoftPress()).accessibilityLabel(
+            "Daily impact, " + (hidden ? percent(day.changePct) : money(day.change, signed: true)))
+        }
       }
       Text(hidden ? "•••••••" : money(selected))
         .font(.system(size: 46, weight: .semibold)).tracking(-1.8)
@@ -151,7 +167,10 @@ struct Balance: View {
         .contentTransition(.numericText(value: selected))
       HStack(spacing: 7) {
         HStack(spacing: 4) {
-          Image(systemName: delta >= 0 ? "arrow.up.right" : "arrow.down.right").font(
+          Image(
+            systemName: delta == 0
+              ? "arrow.right" : delta > 0 ? "arrow.up.right" : "arrow.down.right"
+          ).font(
             .system(size: 13, weight: .bold))
           if !hidden { Text(money(abs(delta))).monospacedDigit() }
           Text(hidden ? percent(relative) : "(" + percent(relative, plus: false) + ")")
@@ -163,8 +182,8 @@ struct Balance: View {
       GeometryReader { geo in
         MarketLine(values: series, color: color, focus: cursor)
           .contentShape(Rectangle())
-          .gesture(
-            DragGesture(minimumDistance: 4).onChanged { gesture in
+          .simultaneousGesture(
+            DragGesture(minimumDistance: 10).onChanged { gesture in
               guard
                 abs(gesture.translation.width) > abs(gesture.translation.height) || cursor != nil
               else { return }

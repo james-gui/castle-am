@@ -5,6 +5,7 @@ struct ReelLibrary: View {
   @State private var delete: Episode?
   @State private var export: Episode?
   @State private var details: Episode?
+  @State private var jump: (Episode, Double)?
   @State private var filter = "all"
   var first: Episode? {
     if filter == "saved" { return library.films.first }
@@ -43,13 +44,17 @@ struct ReelLibrary: View {
         }
       }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 28)
     }.scrollIndicators(.hidden).refreshable { await library.sync() }
-      .sheet(item: $details) { item in
+      .sheet(
+        item: $details,
+        onDismiss: {
+          guard let (episode, time) = jump else { return }
+          jump = nil
+          Task { await library.play(episode, from: time) }
+        }
+      ) { item in
         Transcript(item: item, current: -1) { time in
+          jump = (item, time)
           details = nil
-          Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            await library.play(item, from: time)
-          }
         }.castleSheet()
       }
       .sheet(item: $export, onDismiss: { Task { await library.drain() } }) { ExportSheet(item: $0) }

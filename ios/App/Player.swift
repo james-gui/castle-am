@@ -51,93 +51,162 @@ struct ExportSheet: UIViewControllerRepresentable {
   @Published var time = 0.0
   @Published var duration = 0.0
   @Published var playing = false
+  @Published var preparing = true
   @Published var done = false
   @Published var muted = false { didSet { player.isMuted = muted } }
   @Published var failed = false
   @Published var scrub: Double?
   private var observer: Any?
+  private var state: NSKeyValueObservation?
+  private var timeout: Task<Void, Never>?
   private var resumed = false
   private var generation = UUID()
+  private var operation = UUID()
+  private(set) var intended = false
+  private var requested = 0.0
   var current: Double { scrub ?? time }
   var progress: Double { min(1, max(0, current / max(0.01, duration))) }
-  func load(_ item: Episode, at start: Double = 0) {
+  func load(_ item: Episode, at start: Double = 0, autoplay: Bool = true) {
     stop()
     let session = AVAudioSession.sharedInstance()
     try? session.setCategory(.playback, mode: .moviePlayback)
     try? session.setActive(true)
     let key = UUID()
     generation = key
-    player.replaceCurrentItem(with: AVPlayerItem(url: item.video))
     duration = item.duration
+    requested = max(0, min(start, duration))
+    time = requested
+    intended = autoplay
     failed = false
     done = false
-    time = 0
     playing = false
+    preparing = true
     scrub = nil
-    observer = player.addPeriodicTimeObserver(
-      forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main
-    ) { [weak self] at in
+    let next = AVPlayerItem(url: item.video)
+    // A seek before the decoder is ready can leave the first frame black,
+    // especially when starting from a chapter after dismissing a sheet.
+    state = next.observe(\.status, options: [.initial, .new]) { [weak self, weak next] _, _ in
       Task { @MainActor in
-        guard let self, self.generation == key, at.seconds.isFinite else { return }
-        self.time = at.seconds
-        if self.player.currentItem?.status == .failed {
-          self.failed = true
-          self.pause()
+        guard let self, let next, self.generation == key, self.player.currentItem === next else {
+          return
         }
-        if self.current >= self.duration - 0.04 && self.scrub == nil { self.finish() }
+        switch next.status {
+        case .readyToPlay:
+          if self.preparing { self.seek(self.requested, resume: self.intended) }
+        case .failed: self.fail()
+        default: break
+        }
       }
     }
-    seek(start, resume: true)
+    player.replaceCurrentItem(with: next)
+    observer = player.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: 0.08, preferredTimescale: 600), queue: .main
+    ) { [weak self] at in
+      Task { @MainActor in
+        guard let self, self.generation == key, at.seconds.isFinite, !self.preparing, !self.failed,
+          !self.done
+        else { return }
+        self.time = at.seconds
+        if self.time >= self.duration - 0.025 && self.scrub == nil { self.finish() }
+      }
+    }
+    deadline()
+  }
+  private func deadline() {
+    timeout?.cancel()
+    let key = generation
+    timeout = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(9)) } catch { return }
+      guard let self, self.generation == key, self.preparing else { return }
+      self.fail()
+    }
+  }
+  func fail() {
+    operation = UUID()
+    failed = true
+    preparing = false
+    pause()
   }
   func finish() {
-    playing = false
+    pause()
     done = true
     time = duration
-    player.pause()
   }
   func stop() {
     generation = UUID()
-    player.pause()
+    operation = UUID()
+    state?.invalidate()
+    state = nil
+    timeout?.cancel()
     if let observer { player.removeTimeObserver(observer) }
     observer = nil
+    guard player.currentItem != nil else { return }
+    pause()
     player.replaceCurrentItem(with: nil)
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
   func seek(_ seconds: Double, resume: Bool) {
+    guard !failed, seconds.isFinite else { return }
     let pos = max(0, min(duration, seconds))
     done = false
     time = pos
-    player.seek(
-      to: .init(seconds: pos, preferredTimescale: 600), toleranceBefore: .zero,
-      toleranceAfter: .zero)
-    playing = resume
-    if resume { player.play() } else { player.pause() }
+    requested = pos
+    intended = resume
+    guard let active = player.currentItem, active.status == .readyToPlay else { return }
+    let id = UUID()
+    operation = id
+    preparing = true
+    playing = false
+    player.pause()
+    deadline()
+    let target = CMTime(seconds: pos, preferredTimescale: 600)
+    let margin = CMTime(seconds: 1.0 / 30, preferredTimescale: 600)
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: margin) { [weak self] reached in
+      Task { @MainActor in
+        guard let self, self.operation == id else { return }
+        self.timeout?.cancel()
+        self.preparing = false
+        guard reached else {
+          self.fail()
+          return
+        }
+        if pos >= self.duration - 0.025 {
+          self.finish()
+        } else if self.intended {
+          self.player.play()
+          self.playing = true
+        }
+      }
+    }
   }
   func pause() {
+    intended = false
     playing = false
     player.pause()
   }
   func toggle() {
+    if preparing || failed { return }
     if done {
       seek(0, resume: true)
     } else if playing {
       pause()
     } else {
+      intended = true
       player.play()
       playing = true
     }
   }
   func drag(_ f: Double) {
     if scrub == nil {
-      resumed = playing
+      resumed = intended
       pause()
     }
     scrub = duration * min(max(0, f), 1)
   }
   func release() {
     if let scrub {
-      seek(scrub, resume: resumed)
       self.scrub = nil
+      seek(scrub, resume: resumed)
     }
   }
 }
@@ -153,6 +222,7 @@ struct ReelPlayer: View {
   @State private var switching = false
   @State private var notice = ""
   @State private var started = false
+  @State private var resumeWhenVisible = true
   @State private var first: Double
   init(item: Episode, start: Double) {
     _item = State(initialValue: item)
@@ -182,21 +252,21 @@ struct ReelPlayer: View {
       }.padding(.horizontal, 9)
       ZStack {
         MovieSurface(player: movie.player)
-        if switching {
+        if switching || movie.preparing {
           ProgressView().controlSize(.large)
-        } else if !movie.playing && movie.scrub == nil {
+        } else if !movie.playing && movie.scrub == nil && !movie.failed {
           Image(systemName: movie.done ? "arrow.counterclockwise" : "play.fill")
             .font(.system(size: 29, weight: .semibold)).padding(21).background(
               .black.opacity(0.65), in: Circle())
         }
         if !notice.isEmpty || movie.failed {
-          Text(movie.failed ? "Unable to play this file. Try a new render." : notice)
+          Text(movie.failed ? "This reel could not load. Tap to retry." : notice)
             .multilineTextAlignment(.center).font(.subheadline).padding().background(
               .black, in: RoundedRectangle(cornerRadius: 16)
             ).padding()
         }
       }.contentShape(Rectangle())
-        .onTapGesture { movie.toggle() }
+        .onTapGesture { togglePlayback() }
         .gesture(
           DragGesture(minimumDistance: 32).onEnded { gesture in
             guard abs(gesture.translation.height) > max(55, abs(gesture.translation.width)) else {
@@ -208,7 +278,7 @@ struct ReelPlayer: View {
         .accessibilityElement().accessibilityLabel(
           movie.done ? "Replay" : movie.playing ? "Pause" : "Play"
         )
-        .accessibilityAddTraits(.isButton).accessibilityAction { movie.toggle() }
+        .accessibilityAddTraits(.isButton).accessibilityAction { togglePlayback() }
       VStack(spacing: 1) {
         GeometryReader { proxy in
           ZStack(alignment: .leading) {
@@ -231,7 +301,7 @@ struct ReelPlayer: View {
           }
         HStack(spacing: 7) {
           Button {
-            movie.toggle()
+            togglePlayback()
           } label: {
             Image(
               systemName: movie.done
@@ -264,13 +334,20 @@ struct ReelPlayer: View {
       .background(Color.black.ignoresSafeArea())
       .statusBarHidden()
       .onAppear {
-        if !started {
+        if !started || movie.player.currentItem == nil {
+          movie.load(item, at: started ? movie.time : first, autoplay: resumeWhenVisible)
           started = true
-          movie.load(item, at: first)
         }
       }
       .onChange(of: phase) { _, value in if value != .active { movie.pause() } }
+      .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) {
+        notification in
+        if let target = notification.object as? AVPlayerItem, target === movie.player.currentItem {
+          movie.fail()
+        }
+      }
       .onDisappear {
+        resumeWhenVisible = movie.intended
         remember()
         movie.stop()
       }
@@ -300,6 +377,13 @@ struct ReelPlayer: View {
       ) {
         ExportSheet(item: item).presentationDetents([.medium, .large])
       }
+  }
+  func togglePlayback() {
+    if movie.failed || movie.player.currentItem == nil {
+      movie.load(item, at: movie.time)
+    } else {
+      movie.toggle()
+    }
   }
   func remember() { library.watched(item, movie.done || movie.time < 1 ? 0 : movie.time) }
   func step(_ amount: Int) {

@@ -387,7 +387,7 @@ private struct ShareCard: View {
                     .foregroundStyle(ShareColor.mint)
                 Text(look.title).font(.title2.bold()).foregroundStyle(ShareColor.text)
                 if let duration = sample.duration {
-                    Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1))) + " video")
+                    Text(Duration.seconds(duration.rounded(.up)).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1))) + " video")
                     Text(stats.change.formatted(.percent.precision(.fractionLength(0))) + " frame change")
                 } else {
                     Text("Still image")

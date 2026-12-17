@@ -110,6 +110,8 @@ struct Emblem: View {
 struct Portfolio: View {
   @EnvironmentObject private var library: Library
   @State private var detail: Holding?
+  @State private var showImpact = false
+  @State private var jump: (Episode, Double)?
   @State private var edition = false
   @State private var sort: Order = .impact
   @State private var daily = false
@@ -155,7 +157,8 @@ struct Portfolio: View {
         }.padding(.trailing, -5)
           .padding(.top, 6)
         Balance(
-          label: "Simulated portfolio", dates: book.dates, values: book.history, hideable: true
+          label: "Simulated portfolio", dates: book.dates, values: book.history, hideable: true,
+          impact: { showImpact = true }
         )
         .id(book.asOf).padding(.top, 19)
         BriefCard(item: library.preferred, book: book)
@@ -223,6 +226,19 @@ struct Portfolio: View {
       .refreshable {
         await library.sync()
         if !book.replay && library.connected { await library.refreshPrices() }
+      }
+      .sheet(
+        isPresented: $showImpact,
+        onDismiss: {
+          guard let (episode, time) = jump else { return }
+          jump = nil
+          Task { await library.play(episode, from: time) }
+        }
+      ) {
+        ImpactSheet(book: book, film: library.preferred) { item, time in
+          jump = (item, time)
+          showImpact = false
+        }.castleSheet()
       }
       .sheet(item: $detail) { holding in PositionSheet(asset: holding, book: book).castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
@@ -332,5 +348,118 @@ struct PositionSheet: View {
       Text(library.usePrivacy && hide ? "••••" : value).fontWeight(.medium).monospacedDigit()
         .foregroundStyle(color)
     }.font(.system(size: 15))
+  }
+}
+private struct ImpactSheet: View {
+  @EnvironmentObject private var library: Library
+  let book: Market
+  let film: Episode?
+  var choose: (Episode, Double) -> Void
+  @State private var selected: String?
+  var holding: Holding? { book.impact.first { $0.symbol == selected } ?? book.impact.first }
+  var hidden: Bool { library.usePrivacy }
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("Daily impact")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 17) {
+          VStack(alignment: .leading, spacing: 5) {
+            Text(dateLabel(book.previousDate, year: false) + " – " + dateLabel(book.asOf)).font(
+              .subheadline
+            ).foregroundStyle(Color.labelSoft)
+            Text(hidden ? percent(book.changePct) : money(book.change, signed: true))
+              .font(.system(size: 38, weight: .semibold)).monospacedDigit().tracking(-1.3)
+              .foregroundStyle(Color.movement(book.change))
+            let count = book.holdings.filter { $0.change > 0 }.count
+            Text("\(count) of \(book.holdings.count) positions rose").font(.subheadline)
+              .foregroundStyle(Color.labelSoft)
+          }
+          if let stock = holding {
+            VStack(alignment: .leading, spacing: 14) {
+              HStack(spacing: 12) {
+                Emblem(symbol: stock.symbol, side: 37)
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(stock.name).font(.system(size: 16, weight: .semibold))
+                  Text(
+                    hidden
+                      ? "Daily price change"
+                      : String(stock.shares) + " shares × "
+                        + money(stock.price - stock.previousPrice, signed: true)
+                  )
+                  .font(.system(size: 13)).foregroundStyle(Color.labelSoft)
+                }
+                Spacer()
+                Text(hidden ? percent(stock.changePct) : money(stock.change, signed: true)).font(
+                  .system(size: 18, weight: .semibold)
+                ).monospacedDigit().foregroundStyle(Color.movement(stock.change))
+              }
+              Hairline()
+              let remainder = book.change - stock.change
+              HStack {
+                Text("Other \(book.holdings.count-1) combined").foregroundStyle(Color.labelSoft)
+                Spacer()
+                Text(hidden ? "••••" : money(abs(remainder) < 0.005 ? 0 : remainder, signed: true))
+                  .monospacedDigit().foregroundStyle(Color.movement(remainder))
+              }.font(.system(size: 15, weight: .medium))
+              if let film,
+                let chapter = film.chapters.first(where: {
+                  $0.symbol == stock.symbol && ["lead", "second"].contains($0.id)
+                })
+              {
+                Button {
+                  choose(film, chapter.at)
+                } label: {
+                  HStack(spacing: 7) {
+                    Image(systemName: "play.fill").font(.system(size: 11))
+                    Text("Watch " + stock.name)
+                    Spacer()
+                    Text(timeText(chapter.at)).monospacedDigit()
+                  }.foregroundStyle(Color.mintGreen).font(.subheadline.weight(.semibold)).frame(
+                    minHeight: 30
+                  ).contentShape(Rectangle())
+                }.buttonStyle(SoftPress())
+              }
+            }.padding(15).tile(17).animation(.easeOut(duration: 0.16), value: selected)
+          }
+          Text("Contribution to the close").font(.system(size: 18, weight: .semibold))
+          VStack(spacing: 1) {
+            ForEach(book.impact) { stock in
+              let current = stock.symbol == holding?.symbol
+              let color = Color.movement(stock.change)
+              Button {
+                selected = stock.symbol
+              } label: {
+                HStack(spacing: 8) {
+                  Text(stock.symbol).font(.system(size: 13, weight: .semibold)).frame(
+                    width: 55, alignment: .leading)
+                  GeometryReader { geo in
+                    let maxMove = max(0.01, abs(book.impact.first?.change ?? 1))
+                    let mid = geo.size.width / 2
+                    let span =
+                      stock.change == 0 ? 0 : max(2, (mid - 1) * abs(stock.change) / maxMove)
+                    ZStack(alignment: .leading) {
+                      Capsule().fill(Color.line).frame(height: 1)
+                      Capsule().fill(color).frame(width: span, height: 8).offset(
+                        x: stock.change < 0 ? mid - span : mid)
+                      Rectangle().fill(Color.hint.opacity(0.65)).frame(width: 1, height: 19).offset(
+                        x: mid)
+                    }.frame(height: 30)
+                  }.frame(height: 30)
+                  Text(hidden ? "••••" : money(stock.change, signed: true)).font(
+                    .system(size: 13, weight: .medium)
+                  ).monospacedDigit().foregroundStyle(color)
+                    .frame(minWidth: 75, alignment: .trailing)
+                }.padding(.horizontal, 11).frame(height: 44)
+                  .background(current ? Color.raised : .clear, in: .rect(cornerRadius: 12))
+                  .contentShape(Rectangle())
+              }.buttonStyle(SoftPress()).accessibilityAddTraits(current ? .isSelected : [])
+            }
+          }
+          SmallNote(
+            "Tap a stock to compare it with the others. Castle ranks positions by dollars gained or lost. A big percentage move on a small holding may have little effect."
+          )
+        }.padding(.horizontal, 20).padding(.top, 3).padding(.bottom, 25)
+      }
+    }.sensoryFeedback(.selection, trigger: selected)
   }
 }
