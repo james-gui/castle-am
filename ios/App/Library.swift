@@ -95,6 +95,13 @@ final class Library: ObservableObject {
     if let data = try? JSONEncoder().encode(value) { LocalStore.standard.set(data, forKey: key) }
   }
   var current: Market { options.edition == "personal" ? personal ?? Market.sample : Market.sample }
+  // A valid price history can still be an old snapshot. Only the companion can
+  // confirm freshness, so an offline relaunch must never imply a live check.
+  var personalIsSaved: Bool {
+    guard let personal else { return false }
+    return !connected || personal.stale || !issue.isEmpty
+  }
+  var closeLabel: String { personalIsSaved ? "Saved close" : "Latest close" }
   var renderOptions: Options {
     var chosen = options
     // The first screen shows the bundled replay until a personal close is available.
@@ -237,7 +244,13 @@ final class Library: ObservableObject {
         Task { _ = try? await Service.download(item, video: true) }
       }
       refreshing = state.refreshing
-      issue = invalidClose ? "Missing a trading close. Refresh prices on your Mac." : state.issue
+      if invalidClose {
+        issue = "Missing a trading close. Refresh prices on your Mac."
+      } else if state.personal == nil && personal != nil && state.issue.isEmpty {
+        issue = "Showing the close saved on this device. Refresh prices to check for updates."
+      } else {
+        issue = state.issue
+      }
       morningJob = state.morningJob?.trigger == "morning" ? state.morningJob : nil
       if let morningJob {
         Self.save(morningJob, "morningJob")

@@ -112,7 +112,7 @@ struct EditionSheet: View {
             "The eight holdings are simulated. Choose which prices and reporting to use for the chart and new reels."
           )
           option(
-            "personal", "Latest close",
+            "personal", library.closeLabel,
             library.personal.map { "Massive  ·  " + dateLabel($0.asOf) }
               ?? "Connect your Mac and refresh", icon: "chart.xyaxis.line")
           option(
@@ -121,7 +121,7 @@ struct EditionSheet: View {
           if !message.isEmpty {
             SmallNote(message)
           } else if !busy
-            && (requested || library.personal?.stale == true || !library.issue.isEmpty)
+            && (requested || library.personalIsSaved || !library.issue.isEmpty)
           {
             SmallNote(library.marketCheckSummary)
           }

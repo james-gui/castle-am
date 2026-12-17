@@ -121,6 +121,10 @@ struct Portfolio: View {
     case symbol = "Ticker A–Z"
   }
   var book: Market { library.current }
+  private var editionLabel: String {
+    if book.replay { return "Replay" }
+    return library.personalIsSaved ? "Saved" : "Close"
+  }
   var holdings: [Holding] {
     switch sort {
     case .impact: book.impact
@@ -141,15 +145,16 @@ struct Portfolio: View {
               if library.refreshing {
                 ProgressView().controlSize(.small)
               } else {
-                Circle().fill(book.replay || book.stale ? Color.orange : Color.mintGreen).frame(
-                  width: 6, height: 6)
+                Circle().fill(book.replay || library.personalIsSaved ? Color.orange : Color.mintGreen)
+                  .frame(width: 6, height: 6)
               }
-              Text((book.replay ? "Replay" : "Close") + " · " + dateLabel(book.asOf, year: false))
+              Text(editionLabel + " · " + dateLabel(book.asOf, year: false))
                 .font(.system(size: 13, weight: .medium))
               Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
             }.padding(.horizontal, 11).frame(height: 33).background(Color.panel, in: Capsule())
               .frame(minHeight: 44)
-          }.buttonStyle(SoftPress()).accessibilityLabel("Market data, " + dateLabel(book.asOf))
+          }.buttonStyle(SoftPress())
+            .accessibilityLabel("Market data, " + editionLabel + ", " + dateLabel(book.asOf))
           RoundAction(
             "Morning reminder", library.options.enabled ? "bell.badge.fill" : "bell",
             selected: library.options.enabled, size: 34
@@ -218,8 +223,8 @@ struct Portfolio: View {
           "Eight simulated positions · USD\nDaily changes through " + dateLabel(book.asOf)
             + ". The small charts show the past 23 closes."
         ).padding(.top, 14)
-        if book.stale || !library.issue.isEmpty {
-          SmallNote(library.issue.isEmpty ? book.notice : library.issue).padding(.top, 10)
+        if !book.replay && library.personalIsSaved {
+          SmallNote(library.marketCheckSummary).padding(.top, 10)
         }
       }.padding(.horizontal, 20).padding(.bottom, 32)
     }.scrollIndicators(.hidden)

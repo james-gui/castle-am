@@ -172,7 +172,7 @@ func film(_ id: String) -> Episode {
     market.dates = [market.previousDate, market.asOf]
     Library.save(market, "market")
     let offline = Library()
-    precondition(offline.personal?.asOf == market.asOf)
+    precondition(offline.personal?.asOf == market.asOf && offline.closeLabel == "Saved close")
     market.previousDate = "2026-07-01"
     market.dates[0] = market.previousDate
     Stub.personal = market
@@ -198,15 +198,28 @@ func film(_ id: String) -> Episode {
     Stub.personal = fresh
     await library.sync()
     precondition(!library.refreshing && library.marketCheckSummary.contains(dateLabel(fresh.asOf)))
+    precondition(library.closeLabel == "Latest close")
+    Stub.personal = nil
+    await library.sync()
+    precondition(library.closeLabel == "Saved close" && library.current.asOf == fresh.asOf)
+    Stub.personal = fresh
+    Stub.personal?.stale = true
+    await library.sync()
+    precondition(library.personalIsSaved)
+    Stub.personal = fresh
     Stub.issue = "Using saved prices"
     await library.sync()
-    precondition(library.marketCheckSummary == Stub.issue)
+    precondition(library.marketCheckSummary == Stub.issue && library.personalIsSaved)
+    Stub.issue = ""
+    await library.sync()
+    precondition(!library.personalIsSaved)
     Stub.saveError = Companion.Failure(error: "Try again later", code: "rate_limit")
     let limited = await library.refreshPrices()
     precondition(limited == "Try again later" && library.connected && !library.refreshing)
     Stub.reject = true
     let disconnected = await library.refreshPrices()
     precondition(disconnected == Companion.offline && !library.connected && library.personal != nil)
+    precondition(library.personalIsSaved)
     print("market refresh, stale status, retry and disconnected cache passed")
   }
   static func coldStart() async {

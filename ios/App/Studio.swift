@@ -34,7 +34,7 @@ struct Studio: View {
           } label: {
             HStack(spacing: 14) {
               VStack(alignment: .leading, spacing: 5) {
-                Text((market.replay ? "Earnings replay" : "Latest close")).font(
+                Text(market.replay ? "Earnings replay" : library.closeLabel).font(
                   .system(size: 18, weight: .semibold)
                 ).tracking(-0.3)
                 Text(dateLabel(market.asOf) + "  ·  \(market.holdings.count) holdings")
