@@ -1,70 +1,51 @@
-# Castle AM • Portfolio reels
+# Castle AM
 
-## iPhone · Reel inbox
+**Amazon added $512.64. Why did the portfolio gain only $440.89?**
 
-Try the [eight-stock iPhone preview](ios/App/Reels.html) locally or open [CastleAM.xcodeproj](ios/CastleAM.xcodeproj) in Xcode. **Reel inbox** accepts Instagram links with your style choices and videos with on-device motion and color analysis. Start with **On repeat** and compare your remix with the original. [Installation, feasibility and test plan](ios/README.md).
+Castle turns the biggest changes in your account into a short, narrated video. The October 31 replay answers that question in 35 seconds. Tap the daily gain to check all eight contributions or open the transcript to trace a claim to its source.
 
-## Original desktop studio
+[Watch the 90-second walkthrough](docs/Castle-AM-demo.mp4?raw=true) · [Play the vertical brief](ios/Reels/morning/film.mp4?raw=true) · [Read the demo guide](docs/DEMO.md)
 
-**Open [index.html](index.html) and press Play with sound.** No install, sign-in or API key is required. The portfolios are hypothetical. The closing prices and announcements come from a fixed October 2025 replay. No message is sent and no account is connected.
+<img src="docs/assets/portfolio.png" width="252" alt="Portfolio balance, history and daily gain"> <img src="docs/assets/impact.png" width="252" alt="Daily impact with Amazon's gain and the other seven stocks' loss"> <img src="docs/assets/brief.png" width="252" alt="Amazon packages moving through a warehouse in the narrated reel">
 
-![Castle AM showing the sample portfolio, player and chapter controls](preview.jpg)
+## Run it on a Mac
 
-## Four cuts to try
+| Goal | What to open | What you need |
+| --- | --- | --- |
+| Try the complete historical replay | [Preview Castle.command](Preview%20Castle.command) | Xcode and an iPhone simulator running iOS 17 or later |
+| Create new videos | [Run Castle.command](Run%20Castle.command) | Xcode, uv, Node.js with npm, Chrome or Chromium, internet for first setup |
+| Use current market data or analyze a public Short | [Save Castle API Key.command](Save%20Castle%20API%20Key.command) | A suitable Massive or Gemini account for the selected feature |
 
-| Watch | What to notice |
-| --- | --- |
-| [Amazon in 18 seconds](media/quick.mp4) | One company, one comparison and one closing calculation. My candidate for a daily message. |
-| [The same day in 30 seconds](media/amazon.mp4) | The account gains $446. How did Amazon alone add $479? The longer version gives the question time to land. |
-| [The same three stocks on Tuesday](media/tuesday.mp4) | The parcel gives way to an office building. Amazon's staffing announcement and Microsoft's cloud agreement replace Friday's earnings story. |
-| [100 stocks in 39 seconds](media/broad.mp4) | A hundred colored tiles show the direction of every position. Three companies get chapters. The remaining 97 still affect the result. |
+Download the repository and double-click the launcher in Finder. The preview includes four fully narrated films, the charts, the reference importer, the share extension and a recall test. New films run on a paired Mac. No paid Apple membership is needed for the simulator. See [setup and troubleshooting](ios/RUN.md) or open the [Xcode project](ios/CastleAM.xcodeproj).
 
-**My recommendation** is to send one short, private briefing on mornings with a meaningful update. Offer the full explanation and the sources on demand. Keep First Open optional. A forced interruption could quickly become a reason to disable the service.
+## What earns a place in the reel?
 
-## Try changing the inputs
+The member owns a fixed, simulated number of shares in eight companies. Every dollar shown comes from the same set of closing prices. A small position with a big percentage move can matter less to this person than a large position with a quiet day.
 
-- **3 stocks** starts with $5,000 in Amazon, $3,000 in Alphabet and $2,000 in Microsoft. Choose **Oct 31** and then Tuesday or Thursday. The dollar amounts reset at the beginning of each interval, so these are independent replays.
-- **100 stocks** loads a $10,000 example for the full week. Use **Why these stories?** to inspect eligibility. **See all 100 holdings** opens a searchable ledger. Sort it by biggest move or filter it to the companies with reports.
-- **Edit holdings** accepts a table, CSV or hand-entered dollar amounts. Try the bundled restaurant, energy and chip portfolios. Change an amount and build again. Each amount represents starting market value in US dollars. Repeated symbols combine. GOOG and GOOGL keep their individual returns and share one issuer story.
-- **Quick** switches to a single company and an abbreviated opening and recap. **Full** restores the automatic selection. The settings button offers a slower voice, captions and a music toggle. Select a chapter, swipe vertically, scrub or select a sentence in **Transcript**.
-- **iMessage** previews a video attachment. **First Open** simulates the first morning launch of Instagram. Skip it and try again on the same morning. The second attempt passes through. A price-only update also passes through. The phone preview and the on-screen demo have separate session state.
-- **Save MP4** uses the browser's H.264 and AAC encoders. The file includes holdings, weights and balances. Treat it as private. For a phone test, read [the local preview instructions](BUILD.md#phone-preview).
+1. **Find the biggest effects.** Multiply each share count by the change in its closing price. Rank by absolute dollar contribution and keep the sign. The first chapter goes to the largest contributor, even on a day with no qualifying news.
+2. **Check the reporting.** Latest close uses [Massive](server/MARKET.md). Castle matches issuer tags and company names, removes duplicates and looks for a recent, attributable action or filing about a leading position. A story supplies context. It cannot establish why someone bought or sold. When no report qualifies, Castle explains the move using prices and position size.
+3. **Keep the ending auditable.** A full reel covers up to two movers and combines the rest. Every holding stays available under Daily impact. In the replay, Amazon added $512.64 and Tesla added $197.52. The other six lost $269.27. That leaves a gain of $440.89 and a closing balance of $44,278.65.
 
-## Why these stories
+The bundled story uses [historical closes](server/replay.LICENSE) and [Amazon’s quarterly results](https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/amzn-20250930xex991.htm). AWS earned roughly 66% of operating profit on 18% of revenue. The film illustrates that contrast with cloud servers and coins. Captions, voice and scene timing come from the same script.
 
-The selection starts with a question a member can check. Which holding changed my balance the most?
+## Let the member set the style
 
-1. Compute each position's price contribution using its starting dollars multiplied by the percentage change in its own closing price. Keep positive and negative amounts. Use unrounded values for the account total. Round speech to dollars and most ledger values to cents.
-2. Match only announcements available within the selected interval. An after-close report enters the next trading session. Remove duplicate URLs and use the latest matching announcement per issuer. Keep earlier items in the source drawer.
-3. Put the largest absolute dollar contribution first. When it lacks a matching announcement, show the observed prices and say that no report was matched. A company filing supplies context. Price movements alone cannot establish causality.
-4. For remaining reports, require a move of at least $5 per $10,000 of starting balance or a weight of at least 10%. Prefer distinct topics before reusing the same one. Include up to three companies. Measure the assembled narration and drop the last story if the video exceeds 42 seconds. The threshold and time budget are prototype choices to test.
-5. Include every holding in the closing balance. Small portfolios keep their individual rows. Larger ones combine the remainder in the video and keep every row in the app. The coverage percentage uses the sum of absolute dollar changes, so gains and losses cannot cancel each other out in its denominator.
+<img src="docs/assets/reels.png" width="240" alt="Reels library with a New reel button"> <img src="docs/assets/reference.png" width="240" alt="Pulse selected in the compact New reel sheet"> <img src="docs/assets/remix.png" width="240" alt="The same Amazon impact in the custom Ticker tape cut">
 
-In the large example, Amazon added $75.86, Meta subtracted $69.49 and Chipotle subtracted $66.89. Chipotle started at 2.9% of the portfolio. Its price fell about 23% during the week, enough to earn a chapter ahead of several larger positions. The other 97 holdings added $41.18. The account ended $19.33 lower. Independently rounded rows can differ from the total by a cent.
+Choose **Reels → New reel** to change the narrator, length or style. Add [Pulse](docs/assets/Pulse.mp4?raw=true) from Photos to try an original reference. The iPhone estimates color, movement and pace. It sends rendering choices to the Mac. The text and figures come from the portfolio. The Mac draws each scene, records the narration and encodes a vertical MP4. A signed-in Codex CLI can optionally suggest camera moves.
 
-## What makes the video practical
+Public YouTube analysis needs Gemini access and credit. Instagram and TikTok links can be saved with a manual style. Import a permitted local video for automatic measurements without a provider account. [Reference guide](server/INSPIRE.md)
 
-The same animation can serve every reader who owns a company. A reviewed event supplies the story, figures, source and animation type. Position sizes, returns, shot order, narration and the closing calculation are composed on the device. Each clip is timed to the voice. The renderer uses an original vector scene, a small audio library and a shared clock for captions, the browser player and both MP4 encoders. A new viewer does not require a new generative-video request.
+## Meet the member in the morning
 
-A production experiment could use a licensed feed, issuer matching and a model to draft concise explanations. Keep return calculations separate, require source-backed numbers and review claims before publishing a story. New material event types need appropriate illustrations. A future urgent-event rule should be evaluated independently for news that merits attention before a share price reacts.
+An optional local notification opens the brief. The Mac needs to be awake and running the companion to prepare a new film. **Play daily brief** and **New reel** are available in Apple Shortcuts. A member can also export a video through the iOS share sheet. The historical replay is intended for sharing. Keep personal market-data editions private.
 
-## Test whether it works
+## Would someone remember more?
 
-Use **Compare with headlines** to practice with the same portfolio. This is a demonstration of a test, with no analytics service or reported study results.
+Try **Settings → Test the format**. Participants are randomly assigned a reel or headlines with the same facts, then answer three questions. Compare the fraction of all participants in each group who get all three right. Count exits, track time and check next-day recall before making a product decision. The app includes a local pilot. No participant results are claimed. [Study design](docs/EVALUATION.md)
 
-For a real study, assign first-time members at random to headlines, the quick video or the fuller cut. Hold the portfolio, news window and underlying facts constant across arms. Where the full cut contains more companies, score the questions shared by all three arms. Balance the assignment by portfolio size and prior checking frequency.
+### Explore the project
 
-- **Primary outcome** — Of all members assigned, how many can correctly identify the largest dollar mover and explain one company fact? Include skips and nonresponses in the denominator. Ask again the next morning.
-- **Clarity check** — Can they distinguish the stock return from the company's business metric? For Amazon, 9.58% describes Friday's share-price move. The 18% figure is the cloud share of quarterly sales.
-- **Engagement** — Compare voluntary opens over the next seven days, completion and replays. Measure time to a correct answer. Separate autoplay from a deliberate play.
-- **Guardrails** — Track opt-outs, skipped interruptions and false beliefs about price causation. Run the delivery experiment separately so a forced first open cannot inflate perceived interest in the video.
-
-Choose the shorter cut if recall is comparable and the time cost is lower. Use the extra animation only if it buys understanding or repeat voluntary use.
-
-## Sources and limits
-
-The replay covers six closes for 499 symbols, plus cash, and 13 selected announcements across 11 issuers. A missing announcement means this small archive has no match. The samples do not reproduce an index. Price changes assume fractional holdings and no trading, taxes, fees or additional cash distributions. There is no live brokerage, news or Instagram connection.
-
-The source drawer contains direct links to every matched release and the closing-price dataset. The Amazon comparison uses [Amazon's third-quarter SEC exhibit](https://www.sec.gov/Archives/edgar/data/1018724/000101872425000121/amzn-20250930xex991.htm). AWS provided 18.3% of sales and 65.6% of reported operating profit. Two special charges reduced total operating profit. [Meta's report](https://investor.atmeta.com/investor-news/press-release-details/2025/Meta-Reports-Third-Quarter-2025-Results/default.aspx) explains the non-cash tax charge. [Chipotle's release](https://newsroom.chipotle.com/2025-10-29-CHIPOTLE-ANNOUNCES-THIRD-QUARTER-2025-RESULTS) distinguishes sales across all locations from sales at comparable restaurants.
-
-The [price archive](https://huggingface.co/datasets/mospira/sp500-daily-candles-2025) supplies the closes. Cross-check the featured moves in the historical tables for [Amazon](https://chartexchange.com/symbol/nasdaq-amzn/historical/), [Microsoft](https://chartexchange.com/symbol/nasdaq-msft/historical/), [Alphabet](https://chartexchange.com/symbol/nasdaq-googl/historical/), [Meta](https://chartexchange.com/symbol/nasdaq-meta/historical/) and [Chipotle](https://chartexchange.com/symbol/nyse-cmg/historical/). See [BUILD.md](BUILD.md) for the code, tests, licenses and reproduction steps.
+- [Native architecture](ios/README.md), [companion API](server/BRIDGE.md), [audio](server/AUDIO.md) and [verification](docs/TESTING.md)
+- [Product decisions and tradeoffs](docs/DECISIONS.md)
+- [Earlier browser experiments](WEB.md) with editable holdings, a 100-stock example, an attachment preview and a simulated first-open interruption

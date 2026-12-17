@@ -1,4 +1,6 @@
-# Running Castle AM
+# Running the browser experiments
+
+For the native iOS demo, see the [Mac and simulator guide](ios/RUN.md).
 
 [Open the included player](index.html) in a modern desktop browser. It contains all fonts, logic, recorded speech and media code. The user interface runs from a local file and makes no remote requests during playback. Source links intentionally open external sites. Modern browsers with WebCodecs support can encode the current selection as MP4. The prebuilt clips in [media](media) work independently.
 
