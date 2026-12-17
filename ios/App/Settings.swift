@@ -10,6 +10,7 @@ struct SettingsView: View {
   @State private var morning = false
   @State private var edition = false
   @State private var about = false
+  @State private var compare = false
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 23) {
@@ -67,8 +68,11 @@ struct SettingsView: View {
         }
         VStack(alignment: .leading, spacing: 12) {
           Heading("About")
-          row("How Castle works", "info.circle", "") { about = true }.padding(.horizontal, 16).tile(
-            17)
+          VStack(spacing: 0) {
+            row("How Castle works", "info.circle", "") { about = true }
+            Hairline()
+            row("Test the format", "rectangle.on.rectangle", "") { compare = true }
+          }.padding(.horizontal, 16).tile(17)
           SmallNote("Castle AM  ·  1.0\nSimulated positions. For information only.")
         }
       }.padding(20).padding(.bottom, 30)
@@ -76,6 +80,7 @@ struct SettingsView: View {
       .sheet(isPresented: $morning) { MorningSheet().castleSheet() }
       .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
       .sheet(isPresented: $about) { AboutSheet().castleSheet() }
+      .sheet(isPresented: $compare) { ComparisonSheet().castleSheet() }
   }
   func row(_ name: String, _ symbol: String, _ status: String, action: @escaping () -> Void)
     -> some View
