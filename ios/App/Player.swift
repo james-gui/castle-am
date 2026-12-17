@@ -1,0 +1,338 @@
+import AVFoundation
+import SwiftUI
+
+final class Surface: UIView {
+  override class var layerClass: AnyClass { AVPlayerLayer.self }
+  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct MovieSurface: UIViewRepresentable {
+  let player: AVPlayer
+  func makeUIView(context: Context) -> Surface {
+    let result = Surface()
+    result.playerLayer.videoGravity = .resizeAspect
+    result.playerLayer.player = player
+    result.backgroundColor = .black
+    return result
+  }
+  func updateUIView(_ uiView: Surface, context: Context) {
+    if uiView.playerLayer.player !== player { uiView.playerLayer.player = player }
+  }
+  static func dismantleUIView(_ view: Surface, coordinator: ()) { view.playerLayer.player = nil }
+}
+
+struct ExportSheet: UIViewControllerRepresentable {
+  let item: Episode
+  func makeUIViewController(context: Context) -> UIActivityViewController {
+    UIActivityViewController(activityItems: [item.video], applicationActivities: nil)
+  }
+  func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+@MainActor final class Projection: ObservableObject {
+  let player = AVPlayer()
+  @Published var time = 0.0
+  @Published var duration = 0.0
+  @Published var playing = false
+  @Published var done = false
+  @Published var muted = false { didSet { player.isMuted = muted } }
+  @Published var failed = false
+  @Published var scrub: Double?
+  private var observer: Any?
+  private var resumed = false
+  private var generation = UUID()
+  var current: Double { scrub ?? time }
+  var progress: Double { min(1, max(0, current / max(0.01, duration))) }
+  func load(_ item: Episode, at start: Double = 0) {
+    stop()
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .moviePlayback)
+    try? session.setActive(true)
+    let key = UUID()
+    generation = key
+    player.replaceCurrentItem(with: AVPlayerItem(url: item.video))
+    duration = item.duration
+    failed = false
+    done = false
+    time = 0
+    playing = false
+    scrub = nil
+    observer = player.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main
+    ) { [weak self] at in
+      Task { @MainActor in
+        guard let self, self.generation == key, at.seconds.isFinite else { return }
+        self.time = at.seconds
+        if self.player.currentItem?.status == .failed {
+          self.failed = true
+          self.pause()
+        }
+        if self.current >= self.duration - 0.04 && self.scrub == nil { self.finish() }
+      }
+    }
+    seek(start, resume: true)
+  }
+  func finish() {
+    playing = false
+    done = true
+    time = duration
+    player.pause()
+  }
+  func stop() {
+    generation = UUID()
+    player.pause()
+    if let observer { player.removeTimeObserver(observer) }
+    observer = nil
+    player.replaceCurrentItem(with: nil)
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+  func seek(_ seconds: Double, resume: Bool) {
+    let pos = max(0, min(duration, seconds))
+    done = false
+    time = pos
+    player.seek(
+      to: .init(seconds: pos, preferredTimescale: 600), toleranceBefore: .zero,
+      toleranceAfter: .zero)
+    playing = resume
+    if resume { player.play() } else { player.pause() }
+  }
+  func pause() {
+    playing = false
+    player.pause()
+  }
+  func toggle() {
+    if done {
+      seek(0, resume: true)
+    } else if playing {
+      pause()
+    } else {
+      player.play()
+      playing = true
+    }
+  }
+  func drag(_ f: Double) {
+    if scrub == nil {
+      resumed = playing
+      pause()
+    }
+    scrub = duration * min(max(0, f), 1)
+  }
+  func release() {
+    if let scrub {
+      seek(scrub, resume: resumed)
+      self.scrub = nil
+    }
+  }
+}
+
+struct ReelPlayer: View {
+  @EnvironmentObject private var library: Library
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var phase
+  @StateObject private var movie = Projection()
+  @State private var item: Episode
+  @State private var notes = false
+  @State private var export = false
+  @State private var switching = false
+  @State private var notice = ""
+  @State private var started = false
+  @State private var first: Double
+  init(item: Episode, start: Double) {
+    _item = State(initialValue: item)
+    _first = State(initialValue: start)
+  }
+  var playlist: [Episode] {
+    library.all.filter { $0.replay == item.replay }
+  }
+  var index: Int { playlist.firstIndex(where: { $0.id == item.id }) ?? 0 }
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 6) {
+        RoundAction("Close reel", "chevron.down", size: 33) { dismiss() }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(item.style.name).font(.system(size: 15, weight: .semibold))
+          Text(item.label + " · " + dateLabel(item.asOf)).font(.caption).foregroundStyle(Color.hint)
+        }
+        Spacer()
+        RoundAction(
+          movie.muted ? "Unmute" : "Mute",
+          movie.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 33
+        ) { movie.muted.toggle() }
+        RoundAction("Share video", "square.and.arrow.up", size: 33) {
+          movie.pause()
+          export = true
+        }
+      }.padding(.horizontal, 9)
+      ZStack {
+        MovieSurface(player: movie.player)
+        if switching {
+          ProgressView().controlSize(.large)
+        } else if !movie.playing && movie.scrub == nil {
+          Image(systemName: movie.done ? "arrow.counterclockwise" : "play.fill")
+            .font(.system(size: 29, weight: .semibold)).padding(21).background(
+              .black.opacity(0.65), in: Circle())
+        }
+        if !notice.isEmpty || movie.failed {
+          Text(movie.failed ? "Unable to play this file. Try a new render." : notice)
+            .multilineTextAlignment(.center).font(.subheadline).padding().background(
+              .black, in: RoundedRectangle(cornerRadius: 16)
+            ).padding()
+        }
+      }.contentShape(Rectangle())
+        .onTapGesture { movie.toggle() }
+        .gesture(
+          DragGesture(minimumDistance: 32).onEnded { gesture in
+            guard abs(gesture.translation.height) > max(55, abs(gesture.translation.width)) else {
+              return
+            }
+            step(gesture.translation.height < 0 ? 1 : -1)
+          }
+        )
+        .accessibilityElement().accessibilityLabel(
+          movie.done ? "Replay" : movie.playing ? "Pause" : "Play"
+        )
+        .accessibilityAddTraits(.isButton).accessibilityAction { movie.toggle() }
+      VStack(spacing: 1) {
+        GeometryReader { proxy in
+          ZStack(alignment: .leading) {
+            Capsule().fill(Color.raised).frame(height: 4)
+            Capsule().fill(Color.mintGreen).frame(
+              width: max(0, proxy.size.width * movie.progress), height: 4)
+            Circle().fill(Color.mintGreen).frame(width: 12, height: 12)
+              .offset(x: max(0, proxy.size.width - 12) * movie.progress)
+          }.frame(height: 28).contentShape(Rectangle())
+            .gesture(
+              DragGesture(minimumDistance: 0).onChanged {
+                movie.drag($0.location.x / max(1, proxy.size.width))
+              }.onEnded { _ in movie.release() })
+        }.frame(height: 28)
+          .accessibilityElement().accessibilityLabel("Seek in reel").accessibilityValue(
+            timeText(movie.current)
+          )
+          .accessibilityAdjustableAction {
+            movie.seek(movie.current + ($0 == .increment ? 5 : -5), resume: movie.playing)
+          }
+        HStack(spacing: 7) {
+          Button {
+            movie.toggle()
+          } label: {
+            Image(
+              systemName: movie.done
+                ? "arrow.counterclockwise" : movie.playing ? "pause.fill" : "play.fill"
+            ).frame(width: 32, height: 42)
+          }.accessibilityLabel(
+            movie.done ? "Replay reel" : movie.playing ? "Pause reel" : "Play reel")
+          Text(timeText(movie.current) + " / " + item.watchTime).font(
+            .system(size: 13, weight: .medium)
+          ).monospacedDigit().foregroundStyle(Color.labelSoft)
+          Spacer()
+          Button {
+            movie.pause()
+            notes = true
+          } label: {
+            Label("Details", systemImage: "text.alignleft").font(.system(size: 14, weight: .medium))
+              .frame(height: 42)
+          }
+          if playlist.count > 1 {
+            Button {
+              step(1)
+            } label: {
+              Image(systemName: "forward.end.fill").frame(width: 39, height: 42)
+            }.accessibilityLabel("Next reel")
+          }
+        }
+      }.padding(.horizontal, 19)
+    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color.black.ignoresSafeArea())
+      .statusBarHidden()
+      .onAppear {
+        if !started {
+          started = true
+          movie.load(item, at: first)
+        }
+      }
+      .onChange(of: phase) { _, value in if value != .active { movie.pause() } }
+      .onDisappear {
+        remember()
+        movie.stop()
+      }
+      .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { evt in
+        if let target = evt.object as? AVPlayerItem, target === movie.player.currentItem {
+          movie.finish()
+        }
+      }
+      .sheet(isPresented: $notes) {
+        Transcript(item: item, current: movie.time) { t in
+          notes = false
+          movie.seek(t, resume: true)
+        }.castleSheet()
+      }
+      .sheet(isPresented: $export) {
+        ExportSheet(item: item).presentationDetents([.medium, .large])
+      }
+  }
+  func remember() { library.watched(item, movie.done || movie.time < 1 ? 0 : movie.time) }
+  func step(_ amount: Int) {
+    guard !switching, playlist.count > 1 else { return }
+    let next = playlist[(index + amount + playlist.count) % playlist.count]
+    remember()
+    switching = true
+    movie.pause()
+    Task {
+      defer { switching = false }
+      do {
+        _ = try await Companion.download(next, video: true)
+        guard library.playback != nil else { return }
+        notice = ""
+        item = next
+        movie.load(next)
+      } catch { notice = Companion.message(error) }
+    }
+  }
+}
+
+struct Transcript: View {
+  let item: Episode
+  let current: Double
+  var choose: (Double) -> Void
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("Inside the reel")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          Text(item.title).font(.title2.weight(.semibold))
+          SmallNote(
+            item.label + " · " + dateLabel(item.asOf) + "\n" + item.style.name + " · "
+              + item.director + " direction · " + item.voice.capitalized + " voice")
+          Heading("Transcript")
+          ForEach(Array(item.chapters.enumerated()), id: \.offset) { _, chapter in
+            Button {
+              choose(chapter.at)
+            } label: {
+              HStack(alignment: .top, spacing: 13) {
+                Text(timeText(chapter.at)).font(.system(size: 13, weight: .medium))
+                  .monospacedDigit()
+                  .foregroundStyle(Color.mintGreen).padding(.vertical, 6).frame(width: 48)
+                  .background(Color.mintGreen.opacity(0.09), in: Capsule())
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(chapter.title).font(.subheadline.weight(.semibold)).foregroundStyle(
+                    current >= chapter.at && current < chapter.at + chapter.duration
+                      ? Color.mintGreen : Color.white)
+                  Text(chapter.text).font(.system(size: 16)).lineSpacing(3).foregroundStyle(
+                    Color.labelSoft
+                  ).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 1)
+              }.contentShape(Rectangle())
+            }.buttonStyle(SoftPress()).multilineTextAlignment(.leading)
+          }
+          Heading("Sources")
+          SmallNote(
+            item.provider + " · " + dateLabel(item.asOf)
+              + ". Daily changes use closing prices and simulated share counts.")
+          ForEach(item.sources) { SourceRow(item: $0) }
+        }.padding(20).padding(.bottom, 20)
+      }
+    }
+  }
+}

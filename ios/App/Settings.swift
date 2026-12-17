@@ -1,0 +1,300 @@
+import SwiftUI
+import UserNotifications
+
+func morningDate(_ minute: Int) -> Date {
+  Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date())
+    ?? Date()
+}
+struct SettingsView: View {
+  @EnvironmentObject private var library: Library
+  @State private var morning = false
+  @State private var edition = false
+  @State private var about = false
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 23) {
+        PageTitle("Settings")
+        HStack(spacing: 14) {
+          CastleMark().fill(Color.mintGreen).frame(width: 29, height: 27)
+            .frame(width: 52, height: 52).background(Color.mintGreen.opacity(0.12), in: Circle())
+          VStack(alignment: .leading, spacing: 5) {
+            Text("Mac companion").font(.system(size: 17, weight: .semibold))
+            HStack(spacing: 6) {
+              Circle().fill(library.connected ? Color.mintGreen : Color.orange).frame(
+                width: 6, height: 6)
+              Text(library.connected ? "Connected locally" : "Offline").font(.subheadline)
+                .foregroundStyle(Color.labelSoft)
+            }
+          }
+          Spacer()
+          RoundAction("Check connection", "arrow.clockwise", size: 35) {
+            Task {
+              await library.sync()
+              library.announce(library.connected ? "Mac connected" : Companion.offline)
+            }
+          }
+        }.padding(15).tile()
+        if !library.connected {
+          SmallNote(
+            "Start Run Castle.command on your Mac to make reels. The included replays and local style analysis work offline."
+          )
+        }
+        VStack(alignment: .leading, spacing: 13) {
+          Heading("Preferences")
+          VStack(spacing: 0) {
+            row(
+              "Morning brief", "bell",
+              library.options.enabled
+                ? morningDate(library.options.minute).formatted(date: .omitted, time: .shortened)
+                : "Off"
+            ) { morning = true }
+            Hairline()
+            row(
+              "Market data", "chart.line.uptrend.xyaxis",
+              library.current.replay ? "Replay" : "Massive"
+            ) { edition = true }
+            Hairline()
+            Toggle(isOn: $library.options.direct) {
+              Label("Astra direction", systemImage: "wand.and.stars").font(
+                .system(size: 16, weight: .medium))
+            }.tint(.mintGreen).padding(.vertical, 14).onChange(of: library.options.direct) { _, _ in
+              library.saveOptions()
+            }
+          }.padding(.horizontal, 16).tile(17)
+          SmallNote(
+            "Use your Mac’s Codex session for camera and motion choices. It receives scene types and timing. Prices, clips and API keys stay out of the prompt. Local direction takes over if Codex is unavailable."
+          )
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          Heading("About")
+          row("How Castle works", "info.circle", "") { about = true }.padding(.horizontal, 16).tile(
+            17)
+          SmallNote("Castle AM  ·  1.0\nSimulated positions. For information only.")
+        }
+      }.padding(20).padding(.bottom, 30)
+    }.scrollIndicators(.hidden)
+      .sheet(isPresented: $morning) { MorningSheet().castleSheet() }
+      .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
+      .sheet(isPresented: $about) { AboutSheet().castleSheet() }
+  }
+  func row(_ name: String, _ symbol: String, _ status: String, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      HStack(spacing: 9) {
+        Label(name, systemImage: symbol).font(.system(size: 16, weight: .medium))
+        Spacer()
+        if !status.isEmpty { Text(status).font(.subheadline).foregroundStyle(Color.hint) }
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(Color.hint)
+      }.frame(minHeight: 57).contentShape(Rectangle())
+    }.buttonStyle(SoftPress())
+  }
+}
+struct EditionSheet: View {
+  @EnvironmentObject private var library: Library
+  @Environment(\.dismiss) private var dismiss
+  @State private var message = ""
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("Market data")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          SmallNote(
+            "The eight holdings are simulated. Choose which prices and reporting to use for the chart and new reels."
+          )
+          option(
+            "personal", "Latest close",
+            library.personal.map { "Massive  ·  " + dateLabel($0.asOf) }
+              ?? "Connect your Mac and refresh", icon: "chart.xyaxis.line")
+          option(
+            "replay", "Amazon earnings", "Replay  ·  " + dateLabel(Market.sample.asOf),
+            icon: "clock.arrow.circlepath")
+          if library.personal?.stale == true {
+            SmallNote(library.personal?.notice ?? "Showing saved prices.")
+          }
+          if !library.issue.isEmpty { SmallNote(library.issue) }
+          if !message.isEmpty { SmallNote(message) }
+          Button {
+            Task {
+              await library.sync()
+              guard library.connected else {
+                message = Companion.offline
+                return
+              }
+              await library.refreshPrices()
+              message = "The latest available close will appear here when the check finishes."
+            }
+          } label: {
+            if library.refreshing {
+              HStack {
+                ProgressView()
+                Text("Checking Massive…")
+              }
+            } else {
+              Label("Refresh prices & news", systemImage: "arrow.clockwise")
+            }
+          }.buttonStyle(ActionStyle(filled: false)).disabled(library.refreshing)
+          SmallNote(
+            "The latest close may be delayed. Prices are in USD. Refresh checks for a completed session and new reporting. Personal editions stay on this Mac and its simulator."
+          )
+        }.padding(.horizontal, 20).padding(.vertical, 12)
+      }
+    }.presentationDetents([.fraction(0.75), .large])
+  }
+  func option(_ id: String, _ name: String, _ description: String, icon: String) -> some View {
+    let active = (library.current.replay ? "replay" : "personal") == id
+    return Button {
+      if id == "personal" && library.personal == nil {
+        message = "Refresh the market data first."
+        return
+      }
+      library.options.edition = id
+      library.saveOptions()
+      dismiss()
+    } label: {
+      HStack(spacing: 13) {
+        Image(systemName: icon).font(.system(size: 21)).frame(width: 28).foregroundStyle(
+          active ? Color.mintGreen : Color.labelSoft)
+        VStack(alignment: .leading, spacing: 5) {
+          Text(name).font(.system(size: 17, weight: .semibold))
+          Text(description).font(.footnote).foregroundStyle(Color.hint)
+        }
+        Spacer()
+        Image(systemName: active ? "checkmark.circle.fill" : "circle").font(.title3)
+          .foregroundStyle(active ? Color.mintGreen : Color.hint)
+      }.padding(16).tile(18).overlay {
+        if active {
+          RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(
+            Color.mintGreen, lineWidth: 1.4)
+        }
+      }
+    }.buttonStyle(SoftPress()).accessibilityAddTraits(active ? .isSelected : [])
+  }
+}
+
+struct MorningSheet: View {
+  @EnvironmentObject private var library: Library
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
+  @State private var date = Date()
+  @State private var enabled = false
+  @State private var busy = false
+  @State private var denied = false
+  @State private var result = ""
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("Morning brief")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          VStack(spacing: 0) {
+            Toggle("Daily reminder", isOn: $enabled).font(.headline).tint(Color.mintGreen).padding(
+              .vertical, 16)
+            Hairline()
+            DatePicker("Local time", selection: $date, displayedComponents: .hourAndMinute)
+              .datePickerStyle(.compact).padding(.vertical, 14)
+          }.padding(.horizontal, 16).tile()
+          SmallNote(
+            "Castle starts making your reel on the Mac ten minutes early. Keep the Mac awake and the companion running. If it wakes late, the reel can finish after your reminder."
+          )
+          VStack(alignment: .leading, spacing: 10) {
+            Overline("Next edition").foregroundStyle(Color.hint)
+            Text(
+              library.options.edition == "personal"
+                ? "Latest available close" : "Amazon earnings replay"
+            ).font(.system(size: 17, weight: .semibold))
+            Text(
+              library.options.style.name + "  ·  "
+                + (library.options.length == "full" ? "Full" : "Quick") + "  ·  "
+                + library.options.voice.capitalized
+            ).font(.subheadline).foregroundStyle(Color.labelSoft)
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(16).tile()
+          if !result.isEmpty { SmallNote(result) }
+          if let error = library.deliveryError { SmallNote(error) }
+          if denied, let url = URL(string: UIApplication.openSettingsURLString) {
+            Button("Open notification settings") { openURL(url) }.foregroundStyle(Color.mintGreen)
+          }
+          Button {
+            save(false)
+          } label: {
+            if busy { ProgressView().tint(.black) } else { Text("Save schedule") }
+          }.buttonStyle(ActionStyle()).disabled(busy)
+          Button {
+            save(true)
+          } label: {
+            Label("Test reminder in 6 seconds", systemImage: "bell.badge")
+          }.buttonStyle(ActionStyle(filled: false)).disabled(busy)
+          SmallNote(
+            "Tap a reminder to play your daily reel. You can also open castleam://daily from an iOS Shortcut. Preview alerts leave your daily schedule unchanged."
+          )
+        }.padding(.horizontal, 20).padding(.vertical, 12)
+      }
+    }.onAppear {
+      enabled = library.options.enabled
+      date = morningDate(library.options.minute)
+    }
+  }
+  func save(_ test: Bool) {
+    busy = true
+    denied = false
+    result = ""
+    var candidate = library.options
+    let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+    candidate.minute = (parts.hour ?? 7) * 60 + (parts.minute ?? 0)
+    candidate.enabled = enabled
+    Task {
+      defer { busy = false }
+      do {
+        try await Notifications.schedule(candidate, test: test)
+        if test {
+          result = "Preview scheduled. Tap the alert to open your brief."
+        } else {
+          library.options = candidate
+          library.saveOptions()
+          library.announce(
+            !library.connected
+              ? "Saved locally. Reconnect to sync your Mac."
+              : enabled ? "Morning brief scheduled" : "Morning brief turned off")
+          dismiss()
+        }
+      } catch {
+        denied = (error as? Companion.Failure)?.code == "denied"
+        result = error.localizedDescription
+      }
+    }
+  }
+}
+
+struct AboutSheet: View {
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop("How Castle works")
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          Heading("One close, eight holdings")
+          SmallNote(
+            "We multiply the change in each closing price by your simulated shares. The largest dollar moves lead. The full reel groups smaller moves so you can see how the total adds up. Prices exclude dividends, fees and taxes."
+          )
+          Heading("Where the story comes from")
+          SmallNote(
+            "Market news and filings add context. A headline alone can’t establish why a stock moved. Open the transcript for dates and sources. The built-in replay uses closes and public disclosures from October 2025."
+          )
+          Heading("Your references")
+          SmallNote(
+            "Video files and screenshots are measured locally. Castle saves style information, not a copy of the clip. Choosing YouTube analysis sends the public URL to Gemini through your Mac. Other links use the style you select."
+          )
+          Heading("Generation")
+          SmallNote(
+            "The companion renders original scenes, timed captions and Kokoro narration on the Mac. The optional Codex step chooses shots. A reel shows its director in the transcript."
+          )
+          if let url = Bundle.main.url(forResource: "replay", withExtension: "LICENSE"),
+            let info = try? String(contentsOf: url, encoding: .utf8)
+          {
+            Heading("Data license")
+            Text(info).font(.caption).foregroundStyle(Color.hint).textSelection(.enabled)
+          }
+        }.padding(20)
+      }
+    }
+  }
+}

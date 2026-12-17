@@ -22,6 +22,24 @@
 	<string>$(CASTLE_GROUP)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>castleam</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save your selected portfolio video to Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a reference video to measure its pace and colors on your device.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -1,0 +1,336 @@
+import SwiftUI
+
+struct Emblem: View {
+  let symbol: String
+  var side: CGFloat = 40
+  var body: some View {
+    ZStack {
+      Circle().fill(background)
+      switch symbol {
+      case "AAPL":
+        Image(systemName: "apple.logo").font(.system(size: side * 0.57)).foregroundStyle(
+          Color.black
+        ).offset(y: -1)
+      case "AMZN":
+        Text("a").font(.system(size: side * 0.68, weight: .bold, design: .serif)).foregroundStyle(
+          Color.white
+        ).offset(y: -side * 0.10)
+        Canvas { c, r in
+          var path = Path()
+          path.move(to: .init(x: r.width * 0.24, y: r.height * 0.68))
+          path.addQuadCurve(
+            to: .init(x: r.width * 0.76, y: r.height * 0.67),
+            control: .init(x: r.width * 0.5, y: r.height * 0.89))
+          path.addLine(to: .init(x: r.width * 0.69, y: r.height * 0.67))
+          c.stroke(
+            path, with: .color(.orange),
+            style: .init(lineWidth: r.width / 23, lineCap: .round, lineJoin: .round))
+        }
+      case "MSFT":
+        Grid(horizontalSpacing: side * 0.035, verticalSpacing: side * 0.035) {
+          GridRow {
+            Color(hex: "F25022")
+            Color(hex: "7FBA00")
+          }
+          GridRow {
+            Color(hex: "00A4EF")
+            Color(hex: "FFB900")
+          }
+        }.frame(width: side * 0.51, height: side * 0.51)
+      case "GOOGL":
+        Canvas { ctx, r in
+          let middle = CGPoint(x: r.width / 2, y: r.height / 2)
+          let weight = side * 0.118
+          let parts: [(Double, Double, String)] = [
+            (40, 145, "34A853"), (145, 210, "FBBC05"), (210, 315, "EA4335"), (0, 41, "4285F4"),
+          ]
+          for (a, b, color) in parts {
+            var p = Path()
+            p.addArc(
+              center: middle, radius: side * 0.214, startAngle: .degrees(a), endAngle: .degrees(b),
+              clockwise: false)
+            ctx.stroke(p, with: .color(Color(hex: color)), lineWidth: weight)
+          }
+          ctx.fill(
+            Path(.init(x: side * 0.5, y: side * 0.46, width: side * 0.272, height: weight)),
+            with: .color(Color(hex: "4285F4")))
+        }
+      case "META":
+        Image(systemName: "infinity").font(.system(size: side * 0.5, weight: .bold))
+          .foregroundStyle(Color(hex: "0877FD"))
+      case "NVDA":
+        Canvas { ctx, r in
+          func pt(_ a: Double, _ b: Double) -> CGPoint { .init(x: a * r.width, y: b * r.height) }
+          var p = Path()
+          p.move(to: pt(0.82, 0.38))
+          p.addQuadCurve(to: pt(0.16, 0.48), control: pt(0.44, 0.15))
+          p.addQuadCurve(to: pt(0.81, 0.6), control: pt(0.44, 0.88))
+          p.addLine(to: pt(0.72, 0.5))
+          p.addQuadCurve(to: pt(0.36, 0.49), control: pt(0.58, 0.29))
+          p.addQuadCurve(to: pt(0.59, 0.53), control: pt(0.5, 0.66))
+          ctx.stroke(
+            p, with: .color(.black), style: .init(lineWidth: side * 0.062, lineCap: .square))
+        }
+      case "TSLA":
+        Canvas { ctx, r in
+          let n = r.width / 100
+          var p = Path()
+          p.move(to: .init(x: 20, y: 28))
+          p.addQuadCurve(to: .init(x: 80, y: 28), control: .init(x: 50, y: 17))
+          ctx.stroke(p.applying(.init(scaleX: n, y: n)), with: .color(.white), lineWidth: 3 * n)
+          p = Path()
+          p.move(to: .init(x: 21, y: 32))
+          for (x, y) in [
+            (45, 28), (50, 34), (55, 28), (79, 32), (70, 41), (58, 37), (50, 82), (42, 37),
+            (30, 41),
+          ] {
+            p.addLine(to: .init(x: x, y: y))
+          }
+          p.closeSubpath()
+          ctx.fill(p.applying(.init(scaleX: n, y: n)), with: .color(.white))
+        }
+      case "JPM":
+        Text("J.P.").font(.system(size: side * 0.41, weight: .bold, design: .serif))
+          .foregroundStyle(.white)
+      default: Text(symbol.prefix(1)).font(.headline)
+      }
+    }.frame(width: side, height: side).clipShape(Circle()).accessibilityHidden(true)
+  }
+  var background: Color {
+    switch symbol {
+    case "AMZN": Color(hex: "223248")
+    case "NVDA": Color(hex: "92CF25")
+    case "TSLA": Color(hex: "D71E2C")
+    case "JPM": Color(hex: "234B76")
+    default: .white
+    }
+  }
+}
+
+struct Portfolio: View {
+  @EnvironmentObject private var library: Library
+  @State private var detail: Holding?
+  @State private var edition = false
+  @State private var sort: Order = .impact
+  @State private var daily = false
+  enum Order: String, CaseIterable {
+    case impact = "Daily impact"
+    case value = "Position value"
+    case symbol = "Ticker A–Z"
+  }
+  var book: Market { library.current }
+  var holdings: [Holding] {
+    switch sort {
+    case .impact: book.impact
+    case .value: book.holdings.sorted { $0.value > $1.value }
+    case .symbol: book.holdings.sorted { $0.symbol < $1.symbol }
+    }
+  }
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          Wordmark()
+          Spacer()
+          Button {
+            edition = true
+          } label: {
+            HStack(spacing: 6) {
+              if library.refreshing {
+                ProgressView().controlSize(.small)
+              } else {
+                Circle().fill(book.replay || book.stale ? Color.orange : Color.mintGreen).frame(
+                  width: 6, height: 6)
+              }
+              Text((book.replay ? "Replay" : "Close") + " · " + dateLabel(book.asOf, year: false))
+                .font(.system(size: 13, weight: .medium))
+              Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+            }.padding(.horizontal, 11).frame(height: 33).background(Color.panel, in: Capsule())
+              .frame(minHeight: 44)
+          }.buttonStyle(SoftPress()).accessibilityLabel("Market data, " + dateLabel(book.asOf))
+          RoundAction(
+            "Morning reminder", library.options.enabled ? "bell.badge.fill" : "bell",
+            selected: library.options.enabled, size: 34
+          ) { daily = true }
+        }.padding(.trailing, -5)
+          .padding(.top, 6)
+        Balance(
+          label: "Simulated portfolio", dates: book.dates, values: book.history, hideable: true
+        )
+        .id(book.asOf).padding(.top, 19)
+        BriefCard(item: library.preferred, book: book)
+          .padding(.top, 17)
+        HStack(spacing: 8) {
+          Heading("Holdings")
+          Text("\(book.holdings.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(
+            Color.labelSoft
+          )
+          .frame(width: 22, height: 22).background(Color.raised, in: Circle())
+          Spacer()
+          Menu {
+            Picker("Order", selection: $sort) {
+              ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+          } label: {
+            HStack(spacing: 6) {
+              Text(sort.rawValue)
+              Image(systemName: "arrow.up.arrow.down").font(.system(size: 12, weight: .medium))
+            }.font(.system(size: 13, weight: .medium)).foregroundStyle(Color.labelSoft).frame(
+              minHeight: 44)
+          }.tint(.white)
+        }.padding(.top, 17)
+        ForEach(holdings) { asset in
+          Button {
+            detail = asset
+          } label: {
+            HStack(spacing: 12) {
+              Emblem(symbol: asset.symbol)
+              VStack(alignment: .leading, spacing: 4) {
+                Text(asset.symbol).font(.system(size: 16, weight: .semibold))
+                Text(library.usePrivacy ? asset.name : "\(asset.shares) shares").font(
+                  .system(size: 13)
+                ).foregroundStyle(Color.hint).lineLimit(1)
+              }.frame(minWidth: 72, alignment: .leading)
+              Spacer(minLength: 0)
+              let values = Array(asset.history.suffix(23))
+              MarketLine(
+                values: values, color: .movement((values.last ?? 0) - (values.first ?? 0)),
+                small: true
+              )
+              .frame(width: 65, height: 30).accessibilityHidden(true)
+              Spacer(minLength: 0)
+              VStack(alignment: .trailing, spacing: 4) {
+                Text(library.usePrivacy ? "••••••" : money(asset.value)).font(
+                  .system(size: 16, weight: .medium))
+                Text(
+                  library.usePrivacy ? percent(asset.changePct) : money(asset.change, signed: true)
+                ).font(.system(size: 14, weight: .medium)).foregroundStyle(
+                  Color.movement(asset.change))
+              }.monospacedDigit().frame(minWidth: 87, alignment: .trailing)
+            }.padding(.vertical, 14).contentShape(Rectangle())
+          }.buttonStyle(SoftPress())
+          Hairline()
+        }
+        SmallNote(
+          "Eight simulated positions · USD\nDaily changes through " + dateLabel(book.asOf)
+            + ". The small charts show the past 23 closes."
+        ).padding(.top, 14)
+        if book.stale || !library.issue.isEmpty {
+          SmallNote(library.issue.isEmpty ? book.notice : library.issue).padding(.top, 10)
+        }
+      }.padding(.horizontal, 20).padding(.bottom, 32)
+    }.scrollIndicators(.hidden)
+      .refreshable {
+        await library.sync()
+        if !book.replay && library.connected { await library.refreshPrices() }
+      }
+      .sheet(item: $detail) { holding in PositionSheet(asset: holding, book: book).castleSheet() }
+      .sheet(isPresented: $edition) { EditionSheet().castleSheet() }
+      .sheet(isPresented: $daily) { MorningSheet().castleSheet() }
+  }
+}
+
+struct BriefCard: View {
+  @EnvironmentObject private var library: Library
+  let item: Episode?
+  let book: Market
+  var body: some View {
+    Button {
+      if let item { Task { await library.play(item) } } else { library.page = .studio }
+    } label: {
+      ZStack(alignment: .leading) {
+        GeometryReader { p in
+          HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Cover(item: item ?? Episode.included.first).frame(width: p.size.width * 0.49)
+              .mask(
+                LinearGradient(
+                  stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.46)],
+                  startPoint: .leading, endPoint: .trailing))
+          }
+        }
+        VStack(alignment: .leading, spacing: 9) {
+          HStack(spacing: 7) {
+            Image(systemName: "waveform").font(.system(size: 14, weight: .semibold))
+            Overline("Daily brief")
+          }.foregroundStyle(Color.mintGreen)
+          Text(item?.title ?? "What moved your portfolio?")
+            .font(.system(size: 19, weight: .semibold)).tracking(-0.35)
+            .lineSpacing(1).lineLimit(3).minimumScaleFactor(0.86).frame(
+              maxWidth: 205, alignment: .leading
+            ).multilineTextAlignment(.leading)
+          HStack(spacing: 7) {
+            if library.pendingPlay != nil {
+              ProgressView().controlSize(.small).tint(.black)
+            } else {
+              Image(systemName: item == nil ? "sparkles" : "play.fill").font(
+                .system(size: 11, weight: .bold))
+            }
+            Text(item.map { "Play  ·  " + $0.watchTime } ?? "Open Studio").font(
+              .system(size: 13, weight: .semibold))
+          }.padding(.horizontal, 14).frame(height: 34).foregroundStyle(Color.base).background(
+            Color.mintGreen, in: Capsule()
+          ).padding(.top, 3)
+        }.padding(17)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: "182126")).clipShape(.rect(cornerRadius: 21, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(
+            Color.white.opacity(0.08))
+        }
+    }.buttonStyle(SoftPress()).accessibilityLabel(
+      item.map { "Play brief. " + $0.title + ". " + $0.watchTime } ?? "Open Studio")
+  }
+}
+
+struct PositionSheet: View {
+  @EnvironmentObject private var library: Library
+  let asset: Holding
+  let book: Market
+  var articles: [Article] { book.news.filter { $0.symbol == asset.symbol } }
+  var body: some View {
+    VStack(spacing: 0) {
+      SheetTop(asset.symbol)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          HStack {
+            Emblem(symbol: asset.symbol, side: 44)
+            Spacer()
+            Text(dateLabel(book.asOf)).font(.subheadline).foregroundStyle(Color.hint)
+          }
+          Balance(
+            label: asset.name + " · USD", dates: book.dates, values: asset.history, height: 134)
+          Heading("Your position")
+          VStack(spacing: 13) {
+            position("Market value", money(asset.value))
+            position("Shares", String(asset.shares))
+            position("Portfolio weight", percent(asset.weight, plus: false))
+            Hairline()
+            position(
+              "Daily impact", money(asset.change, signed: true), color: .movement(asset.change))
+            position(
+              "Stock change", percent(asset.changePct), color: .movement(asset.changePct),
+              hide: false)
+          }.padding(17).tile()
+          if !articles.isEmpty {
+            Heading("In the news")
+            ForEach(articles) { SourceRow(item: $0) }
+          }
+          SmallNote(
+            "Simulated holding. Market value equals your share count multiplied by the closing price. Daily impact uses the change since "
+              + dateLabel(book.previousDate) + ".")
+        }.padding(.horizontal, 20).padding(.bottom, 30)
+      }
+    }
+  }
+  func position(_ name: String, _ value: String, color: Color = .white, hide: Bool = true)
+    -> some View
+  {
+    HStack {
+      Text(name).foregroundStyle(Color.labelSoft)
+      Spacer()
+      Text(library.usePrivacy && hide ? "••••" : value).fontWeight(.medium).monospacedDigit()
+        .foregroundStyle(color)
+    }.font(.system(size: 15))
+  }
+}

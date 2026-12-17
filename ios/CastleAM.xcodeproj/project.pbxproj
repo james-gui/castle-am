@@ -5,6 +5,150 @@
 	};
 	objectVersion = 56;
 	objects = {
+		CB0000000000000000000001 = {
+			isa = PBXFileReference;
+			path = "App/AddReference.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000001 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000001;
+		};
+		CB0000000000000000000002 = {
+			isa = PBXFileReference;
+			path = "App/Charts.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000002 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000002;
+		};
+		CB0000000000000000000003 = {
+			isa = PBXFileReference;
+			path = "App/Companion.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000003 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000003;
+		};
+		CB0000000000000000000004 = {
+			isa = PBXFileReference;
+			path = "App/Design.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000004 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000004;
+		};
+		CB0000000000000000000005 = {
+			isa = PBXFileReference;
+			path = "App/Library.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000005 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000005;
+		};
+		CB0000000000000000000006 = {
+			isa = PBXFileReference;
+			path = "App/Models.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000006 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000006;
+		};
+		CB0000000000000000000007 = {
+			isa = PBXFileReference;
+			path = "App/Player.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000007 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000007;
+		};
+		CB0000000000000000000008 = {
+			isa = PBXFileReference;
+			path = "App/Portfolio.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000008 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000008;
+		};
+		CB0000000000000000000009 = {
+			isa = PBXFileReference;
+			path = "App/Reels.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC0000000000000000000009 = {
+			isa = PBXBuildFile;
+			fileRef = CB0000000000000000000009;
+		};
+		CB000000000000000000000A = {
+			isa = PBXFileReference;
+			path = "App/Settings.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC000000000000000000000A = {
+			isa = PBXBuildFile;
+			fileRef = CB000000000000000000000A;
+		};
+		CB000000000000000000000B = {
+			isa = PBXFileReference;
+			path = "App/Studio.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CC000000000000000000000B = {
+			isa = PBXBuildFile;
+			fileRef = CB000000000000000000000B;
+		};
+		CC000000000000000000000C = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000006;
+		};
+		CB000000000000000000000D = {
+			isa = PBXFileReference;
+			path = "Reels";
+			sourceTree = "<group>";
+			lastKnownFileType = "folder";
+		};
+		CC000000000000000000000D = {
+			isa = PBXBuildFile;
+			fileRef = CB000000000000000000000D;
+		};
+		CB000000000000000000000E = {
+			isa = PBXFileReference;
+			path = "../server/replay.json";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.json";
+		};
+		CC000000000000000000000E = {
+			isa = PBXBuildFile;
+			fileRef = CB000000000000000000000E;
+		};
+		CB000000000000000000000F = {
+			isa = PBXFileReference;
+			path = "../server/replay.LICENSE";
+			sourceTree = "<group>";
+			lastKnownFileType = "text";
+		};
+		CC000000000000000000000F = {
+			isa = PBXBuildFile;
+			fileRef = CB000000000000000000000F;
+		};
 		CA0000000000000000000001 = {
 			isa = PBXFileReference;
 			path = "Config.xcconfig";
@@ -83,7 +227,7 @@
 		CA000000000000000000000E = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (CA000000000000000000000C, CA000000000000000000000D);
+			files = (CA000000000000000000000C, CA000000000000000000000D, CC0000000000000000000001, CC0000000000000000000002, CC0000000000000000000003, CC0000000000000000000004, CC0000000000000000000005, CC0000000000000000000006, CC0000000000000000000007, CC0000000000000000000008, CC0000000000000000000009, CC000000000000000000000A, CC000000000000000000000B, CC000000000000000000000C);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CA000000000000000000000F = {
@@ -103,7 +247,7 @@
 		CA0000000000000000000012 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (CA0000000000000000000010, CA0000000000000000000011);
+			files = (CA0000000000000000000011, CC000000000000000000000D, CC000000000000000000000E, CC000000000000000000000F);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CA0000000000000000000015 = {
@@ -311,7 +455,7 @@
 		};
 		CA000000000000000000002B = {
 			isa = PBXGroup;
-			children = (CA0000000000000000000001, CA0000000000000000000002, CA0000000000000000000003, CA0000000000000000000004, CA0000000000000000000005, CA0000000000000000000006, CA0000000000000000000007, CA0000000000000000000008, CA0000000000000000000009, CA000000000000000000000A, CA0000000000000000000027);
+			children = (CB0000000000000000000001, CB0000000000000000000002, CB0000000000000000000003, CB0000000000000000000004, CB0000000000000000000005, CB0000000000000000000006, CB0000000000000000000007, CB0000000000000000000008, CB0000000000000000000009, CB000000000000000000000A, CB000000000000000000000B, CB000000000000000000000D, CB000000000000000000000E, CB000000000000000000000F, CA0000000000000000000001, CA0000000000000000000002, CA0000000000000000000003, CA0000000000000000000004, CA0000000000000000000005, CA0000000000000000000006, CA0000000000000000000007, CA0000000000000000000008, CA0000000000000000000009, CA000000000000000000000A, CA0000000000000000000027);
 			sourceTree = "<group>";
 		};
 		CA0000000000000000000013 = {

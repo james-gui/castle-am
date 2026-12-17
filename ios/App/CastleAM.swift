@@ -1,78 +1,141 @@
 import SwiftUI
-import WebKit
-import AVFoundation
 
 @main
 struct CastleAMApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ReelsView().ignoresSafeArea().preferredColorScheme(.light)
-        }
+  @UIApplicationDelegateAdaptor(Notifications.self) private var delegate
+  @StateObject private var library = Library()
+  var body: some Scene {
+    WindowGroup {
+      CastleHome().environmentObject(library).preferredColorScheme(.dark)
     }
+  }
 }
 
-struct ReelsView: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> PlayerController { PlayerController() }
-    func updateUIViewController(_ controller: PlayerController, context: Context) {}
+struct CastleHome: View {
+  @EnvironmentObject private var library: Library
+  @Environment(\.scenePhase) private var phase
+  @State private var active = false
+  var body: some View {
+    VStack(spacing: 0) {
+      ZStack {
+        Color.base
+        switch library.page {
+        case .portfolio: Portfolio()
+        case .reels: ReelLibrary()
+        case .studio: Studio()
+        case .settings: SettingsView()
+        }
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      if library.running || library.ready != nil {
+        RenderStatus().padding(.horizontal, 14).padding(.bottom, 8)
+      }
+      Hairline()
+      HStack(spacing: 0) {
+        ForEach(SectionID.allCases, id: \.self) { tab in
+          let selected = library.page == tab
+          Button {
+            library.page = tab
+          } label: {
+            VStack(spacing: 5) {
+              Image(systemName: tab.icon).font(.system(size: 20, weight: .medium)).frame(height: 23)
+                .symbolVariant(selected ? .fill : .none)
+              Text(tab.rawValue).font(.system(size: 11, weight: selected ? .semibold : .medium))
+            }.foregroundStyle(selected ? Color.mintGreen : Color.hint)
+              .frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
+          }.buttonStyle(SoftPress()).accessibilityAddTraits(selected ? .isSelected : [])
+        }
+      }.padding(.horizontal, 4).padding(.top, 4)
+    }.background(Color.base.ignoresSafeArea())
+      .tint(Color.mintGreen).foregroundStyle(.white)
+      .sensoryFeedback(.selection, trigger: library.page)
+      .overlay(alignment: .top) {
+        if let banner = library.banner {
+          Text(banner).font(.subheadline.weight(.medium)).lineSpacing(2)
+            .padding(.horizontal, 17).padding(.vertical, 13).background(
+              .regularMaterial, in: RoundedRectangle(cornerRadius: 17)
+            )
+            .padding(.horizontal, 14).padding(.top, 5).shadow(
+              color: .black.opacity(0.5), radius: 12
+            )
+            .onTapGesture { withAnimation { library.banner = nil } }.transition(
+              .move(edge: .top).combined(with: .opacity))
+        }
+      }
+      .onChange(of: phase, initial: true) { _, state in
+        if state == .active && !active {
+          active = true
+          library.activate()
+        } else if state != .active {
+          active = false
+          library.deactivate()
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: Notifications.action)) { _ in
+        Task { await library.openDaily() }
+      }
+      .onOpenURL { url in
+        guard url.scheme == "castleam" else { return }
+        if url.host == "daily" { Task { await library.openDaily() } }
+        if url.host == "studio" { library.page = .studio }
+      }
+      .fullScreenCover(item: $library.playback) { item in
+        ReelPlayer(item: item, start: library.seekingChapter)
+          .environmentObject(library).preferredColorScheme(.dark).foregroundStyle(.white).tint(
+            .white)
+      }
+  }
 }
-
-final class PlayerController: UIViewController, WKNavigationDelegate {
-    private var browser: WKWebView!
-    private var ready = false
-    private var importing = false
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        browser = WKWebView(frame: view.bounds, configuration: config)
-        browser.autoresizingMask = [.flexibleHeight, .flexibleWidth]
-        browser.scrollView.contentInsetAdjustmentBehavior = .never
-        browser.scrollView.bounces = false
-        browser.navigationDelegate = self
-        view.addSubview(browser)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        NotificationCenter.default.addObserver(self, selector: #selector(deliver),
-            name: UIApplication.didBecomeActiveNotification, object: nil)
-        let page = Bundle.main.url(forResource: "Reels", withExtension: "html")!
-        browser.loadFileURL(page, allowingReadAccessTo: page)
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        ready = true
-        deliver()
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        ready = false
-        webView.reload()
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if url.isFileURL && url.lastPathComponent == "Reels.html" { return decisionHandler(.allow) }
-        if action.navigationType == .linkActivated && url.scheme == "https" {
-            UIApplication.shared.open(url)
+struct RenderStatus: View {
+  @EnvironmentObject private var library: Library
+  @State private var cancelling = false
+  var body: some View {
+    Group {
+      if let item = library.ready {
+        HStack {
+          Button {
+            Task { await library.play(item) }
+          } label: {
+            HStack(spacing: 11) {
+              Cover(item: item).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 11))
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Your reel is ready").font(.system(size: 15, weight: .semibold))
+                Text(item.style.name + "   ·   " + item.watchTime).font(.caption).foregroundStyle(
+                  Color.labelSoft)
+              }
+              Spacer()
+              Image(systemName: "play.fill").foregroundStyle(Color.base).frame(
+                width: 32, height: 32
+              ).background(Color.mintGreen, in: Circle())
+            }.contentShape(Rectangle())
+          }.buttonStyle(SoftPress())
+          RoundAction("Dismiss", "xmark", size: 30) { library.ready = nil }
         }
-        decisionHandler(.cancel)
-    }
-
-    @objc private func deliver() {
-        guard ready, !importing, let directory = try? Inbox.folder(),
-              let refs = try? Inbox.pending(in: directory), !refs.isEmpty,
-              let json = try? JSONEncoder().encode(refs),
-              let rows = try? JSONSerialization.jsonObject(with: json) else { return }
-        importing = true
-        browser.callAsyncJavaScript("return window.acceptShares(rows)", arguments: ["rows": rows],
-                                    in: nil, in: .page) { [weak self] result in
-            self?.importing = false
-            guard case .success(let value) = result, let ids = value as? [String] else { return }
-            // Ack only the exact files that the persistent library accepted.
-            for ref in refs where ids.contains(ref.id) {
-                try? FileManager.default.removeItem(at: directory.appendingPathComponent(ref.id + ".json"))
-            }
-        }
-    }
+      } else {
+        let job = library.working
+        HStack(spacing: 12) {
+          ZStack {
+            Circle().stroke(Color.line, lineWidth: 3)
+            Circle().trim(from: 0, to: job?.progress ?? 0).stroke(
+              Color.mintGreen, style: .init(lineWidth: 3, lineCap: .round)
+            ).rotationEffect(.degrees(-90))
+            Image(systemName: "film").font(.system(size: 14)).foregroundStyle(Color.mintGreen)
+          }.frame(width: 33, height: 33)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(job?.phase ?? "Starting your reel").font(.system(size: 15, weight: .semibold))
+            Text("Rendering on your Mac").font(.caption).foregroundStyle(Color.hint)
+          }
+          Spacer()
+          Text("\(Int((job?.progress ?? 0)*100))%").font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+          RoundAction("Cancel render", "xmark", size: 30) { cancelling = true }
+        }.animation(.linear(duration: 0.25), value: job?.progress)
+      }
+    }.padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6).tile(18)
+      .confirmationDialog(
+        "Stop making this reel?", isPresented: $cancelling, titleVisibility: .visible
+      ) {
+        Button("Stop rendering", role: .destructive) { Task { await library.cancel() } }
+        Button("Keep rendering", role: .cancel) {}
+      }
+  }
 }
