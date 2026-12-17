@@ -21,3 +21,6 @@ xcuserdata/
 *.mobileprovision
 *.xcresult/
 server/render/dist/
+
+# Portable private snapshots are never source assets.
+*.castlebrief
