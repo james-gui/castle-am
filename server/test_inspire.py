@@ -113,6 +113,16 @@ class StyleTests(unittest.TestCase):
             with self.assertRaises(inspire.InspireError):
                 inspire.style_from_features(broken)
 
+    def test_shading_survives_native_decoder_variation(self):
+        stats = dict(change=0.03, warm=3, cool=28, chroma=72)
+        for edges in [0.05, 0.10, 0.15, 0.17]:
+            with self.subTest(edges=edges):
+                shaded = inspire.style_from_features(dict(stats, edges=edges))
+                muted = inspire.style_from_features(dict(stats, chroma=24, edges=edges))
+                self.assertEqual(shaded["treatment"], "dimensional")
+                self.assertEqual(muted["treatment"], "editorial")
+        self.assertEqual(inspire.style_from_features(stats)["treatment"], "editorial")
+
     def test_palette_contrast(self):
         for shade in range(256):
             color = "#" + f"{shade:02x}" * 3

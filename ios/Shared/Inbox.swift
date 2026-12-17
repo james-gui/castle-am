@@ -16,7 +16,9 @@ struct ClipStats: Codable {
         let lines = edges ?? 0.12
         if lines > 0.29 && chroma > 69 { return .pixel }
         if lines > 0.21 || (still != true && change > 0.115 && chroma > 88) { return .ink }
-        if warm > cool * 1.25 || (chroma > 45 && lines < 0.1) { return .dimensional }
+        // Scaling and color conversion can sharpen the contours on shaded surfaces.
+        // Only apply this cue to clips with a measured edge score.
+        if warm > cool * 1.25 || (edges != nil && chroma > 45 && lines < 0.18) { return .dimensional }
         return .editorial
     }
 }

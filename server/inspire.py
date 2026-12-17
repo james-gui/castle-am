@@ -170,7 +170,9 @@ def style_from_features(stats: dict, *, title="Local clip") -> dict:
         look = "pixel"
     elif (chroma > 88 and fast) or edges > 0.21:
         look = "ink"
-    elif warm > cool * 1.25 or (chroma > 45 and edges < 0.1):
+    # Match ClipStats.suggestedLook across native decoders. The default for an
+    # older record without an edge measurement is not evidence of shading.
+    elif warm > cool * 1.25 or ("edges" in stats and chroma > 45 and edges < 0.18):
         look = "dimensional"
     else:
         look = "editorial"

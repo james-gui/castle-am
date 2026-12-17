@@ -116,6 +116,16 @@ precondition(fast.still == false && fast.suggestedLook == .ink && calm.suggested
 precondition(fast.dominant?.wholeMatch(of: #/#[0-9A-F]{6}/#) != nil)
 precondition((0...1).contains(fast.edges!) && (0...1).contains(calm.edges!))
 
+// Color-managed decoders can report a range of contour strengths for the same
+// shaded surface. An equally soft scene with a muted palette stays editorial.
+for lines in [0.05, 0.10, 0.15, 0.17] {
+    var shaded = ClipStats(change: 0.03, warm: 3, cool: 28, chroma: 72, edges: lines)
+    precondition(shaded.suggestedLook == .dimensional)
+    shaded.chroma = 24
+    precondition(shaded.suggestedLook == .editorial)
+}
+precondition(ClipStats(change: 0.03, warm: 3, cool: 28, chroma: 72).suggestedLook == .editorial)
+
 // Exercise the foreground app's asynchronous path and the same compositions
 // as still images. The importer receives file data only, never the episode metadata.
 for (name, expected) in [("morning", SharedLook.dimensional), ("noir", .ink),
