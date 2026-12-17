@@ -339,6 +339,9 @@ class Bridge:
     def _personal(self, refresh=False):
         try:
             data = market.snapshot(self.cache / "market", refresh=refresh)
+            if not isinstance(data, dict) or data.get("provider") != "Massive":
+                raise market.MarketError(MARKET)
+            _encode(data)  # A malformed refresh must leave the last usable edition intact.
         except Exception:  # noqa: BLE001 — contain provider failures at the worker boundary
             with self.lock:
                 self.issue = MARKET

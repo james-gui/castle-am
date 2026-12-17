@@ -397,6 +397,23 @@ class HTTP(Isolated):
         self.assertEqual(self.wait("failed")["error"], b.RENDER)
         self.assertIsNone(self.call("/job")["job"]["episode"])
 
+    def test_malformed_refresh_preserves_last_usable_data_without_logging(self):
+        self.snapshot.side_effect = [
+            dict(market.historical(), provider="Massive"),
+            None,
+            {"provider": "Massive", "total": float("nan")},
+        ]
+        self.call("/refresh", {})
+        saved = self.refreshed()["personal"]
+        output = io.StringIO()
+        with redirect_stderr(output):
+            for _ in range(2):
+                self.call("/refresh", {})
+                state = self.refreshed()
+                self.assertEqual(state["personal"], saved)
+                self.assertEqual(state["issue"], b.MARKET)
+        self.assertEqual(output.getvalue(), "")
+
     def test_refresh_nonblocking_coalesced_and_recoverable(self):
         def offline(*args, **kwargs):
             self.entered.set()
