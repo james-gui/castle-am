@@ -24,7 +24,7 @@ You can also open [CastleAM.xcodeproj](CastleAM.xcodeproj) in Xcode, select the 
 
 Keep the Mac awake and Terminal open for new films and scheduled morning briefs. **Control-C** stops the companion started in that window. Opening the launcher again reuses a healthy companion and leaves it running.
 
-For optional online features, configure each provider on your Mac. [Massive](../server/MARKET.md) supplies **Latest close** after you tap **Refresh prices & news**. [Gemini](../server/INSPIRE.md) analyzes public YouTube references. **Astra direction** can use a signed-in Codex CLI for camera choices. The launcher installs no provider credentials or login items.
+For optional online features, open [Save Castle API Key.command](../Save%20Castle%20API%20Key.command) once per provider. The hidden prompt saves the credential to your macOS Keychain. Keep keys out of chat, source files and screenshots. Stop and reopen the companion after replacing a key. [Massive](../server/MARKET.md) supplies **Latest close** after you tap **Refresh prices & news**. [Gemini](../server/INSPIRE.md) analyzes public YouTube references. **Astra direction** can use a signed-in Codex CLI for camera choices. The launcher installs no provider credentials or login items.
 
 ## Choose a simulator or run from Terminal
 
