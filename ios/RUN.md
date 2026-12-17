@@ -1,28 +1,42 @@
 # Run Castle AM on a Mac
 
-Double-click **[Run Castle.command](../Run%20Castle.command)** in Finder. A Terminal window builds the native app, opens the simulated iPhone and pairs it with the Mac. In **Settings**, look for **Mac companion → Connected locally**.
+Open full Xcode once, finish setup and install an **iPhone simulator with iOS 17 or later**. Keep the whole repository together. Both launchers build the native SwiftUI app and its share extension for Simulator without an Apple Developer membership or signing team.
 
-Open **Reels** to play the included films. To make a reel without provider accounts, choose **Settings → Market data → Amazon earnings**, switch off **Astra direction**, then open **Studio**. The replay uses historical prices and simulated holdings.
+## Watch the demo with Xcode alone
 
-Keep the Mac awake and Terminal open for new films and scheduled morning briefs. **Control-C** in that window stops the companion it started. A second launch reuses a healthy companion and leaves it running. Reinstalling the app preserves the simulator’s data.
+Double-click [Preview Castle.command](../Preview%20Castle.command) in Finder. The first build may take a minute. Once Xcode and the simulator are installed, the preview works offline. It uses the Python supplied with Xcode and skips all renderer downloads, provider accounts and Mac pairing.
 
-## First launch on a new Mac
+1. On **Portfolio**, tap the featured film. The eight simulated holdings gained $440.89 on October 31, 2025. Amazon alone added $512.64.
+2. Open **Reels → Replays** to compare four edits. **Transcript** shows the chapters and sources.
+3. Choose **New reel → Visual style**, then **Play sample**. Under **Voice & length**, listen to Heart or Michael. Back on **Reels**, tap **Add reference** to import a local clip or still for on-device analysis.
+4. Try **Settings → About → Test the format** for the video versus headlines exercise.
 
-1. Open full Xcode, finish setup and install an iOS 17 or newer iPhone simulator.
-2. Install uv, Node.js with npm, and Google Chrome. With Homebrew, run `brew install uv node` and `brew install --cask google-chrome` for any missing tools. You can also set `CHROMIUM` to a compatible browser executable.
-3. Launch with an internet connection. The script prepares Python 3.12 in `.venv`, installs the pinned Python requirements and any missing renderer packages, then downloads and verifies about 354 MB of [Kokoro voice files](../server/AUDIO.md) in `../sound/timed` relative to the repository. Set `KOKORO_DIR` to use another directory.
+**Offline** in Settings is expected on a fresh preview. You can close Terminal after launch. Both launchers keep the same app data. Preview leaves existing pairings alone, so a previously paired phone can still reconnect to a running companion. For a clean demo, choose an unused simulator below.
 
-The latest close uses [Massive](../server/MARKET.md). Public YouTube analysis uses [Gemini](../server/INSPIRE.md). Astra direction uses the Mac’s signed-in Codex CLI when available. The launcher installs no API credentials or login items.
+You can also open [CastleAM.xcodeproj](CastleAM.xcodeproj) in Xcode, select the **CastleAM** scheme and an iPhone Simulator, then press **⌘R**.
 
-## Choose a simulator
+## Create a new reel
 
-The launcher prefers an already booted iPhone, then an iPhone 17e. To choose a specific phone, run these commands from the repository root and replace the placeholder with an iPhone’s identifier.
+1. Install **uv**, **Node.js 18 or newer with npm**, and **Google Chrome**. With Homebrew, use `brew install uv node` and `brew install --cask google-chrome` for any missing tools. The launcher also recognizes Chromium in Applications or your home Applications folder. To choose another compatible browser, set `CHROMIUM` to the absolute path of its executable.
+2. Double-click [Run Castle.command](../Run%20Castle.command) with an internet connection. It sets up Python 3.12 in `.venv`, installs the Python and renderer packages, then downloads and verifies about 354 MB of [Kokoro narration files](../server/AUDIO.md). The default folder is `../sound/timed` relative to the repository. Set `KOKORO_DIR` before launch to use another folder.
+3. Look for **Settings → Mac companion → Connected locally**. For a recording or a demo without accounts, use **Market data → Amazon earnings** and leave **Astra direction** off.
+4. Open **Reels → New reel**, choose a style, voice and length, then tap **Create reel**. Tap **Your reel is ready** to play it. Find it again in **Reels → My reels**.
+
+Keep the Mac awake and Terminal open for new films and scheduled morning briefs. **Control-C** stops the companion started in that window. Opening the launcher again reuses a healthy companion and leaves it running.
+
+For optional online features, configure each provider on your Mac. [Massive](../server/MARKET.md) supplies **Latest close** after you tap **Refresh prices & news**. [Gemini](../server/INSPIRE.md) analyzes public YouTube references. **Astra direction** can use a signed-in Codex CLI for camera choices. The launcher installs no provider credentials or login items.
+
+## Choose a simulator or run from Terminal
+
+The launcher prefers a booted iPhone, then one already starting up, then an iPhone 17e. It leaves other devices alone. From the repository root, run either launcher. To target a specific simulator, replace the placeholder with its identifier from the list.
 
 ```sh
 xcrun simctl list devices available
-CASTLE_DEVICE_ID="YOUR-IPHONE-UDID" ./Run\ Castle.command
+CASTLE_DEVICE_ID="YOUR-IPHONE-UDID" ./Preview\ Castle.command
 ```
+
+For the paired app, substitute `./Run\ Castle.command`. If a downloaded archive lost the executable flags, use `/bin/zsh -f "Preview Castle.command"` or `/bin/zsh -f "Run Castle.command"` from the repository root.
 
 ## Reconnect
 
-If **Settings** shows **Offline**, start the launcher again and tap **Check connection**. If the local port is busy, stop an older Castle session in its own Terminal window. The companion listens only on `127.0.0.1:58271`. The launcher verifies the private file at `~/Library/Application Support/CastleAM/token` against the companion and copies it to this app’s simulator container. Keep that file private. There’s no need to paste a token or reset the phone.
+If the paired app shows **Offline**, reopen **Run Castle.command** and use the circular arrow beside **Mac companion** in Settings. If the local port is busy, stop an older Castle session in its own Terminal window. The [companion](../server/BRIDGE.md) listens only on `127.0.0.1:58271`. The full launcher verifies the private file at `~/Library/Application Support/CastleAM/token` and copies it to this app’s simulator container. Keep that file private. There’s no need to paste a token or reset the phone.

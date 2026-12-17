@@ -1,7 +1,9 @@
-"""Build and pair the native iPhone Simulator app from Run Castle.command."""
+"""Launch Castle AM in an iPhone Simulator, optionally pairing the Mac renderer."""
 
+import argparse
 import json
 import os
+import plistlib
 import re
 import signal
 import stat
@@ -14,7 +16,6 @@ from pathlib import Path
 
 from server import bridge
 
-APP = "com.jamesgui.castleam"
 DERIVED = Path.home() / "Library/Caches/CastleAM/DerivedData"
 PAIRING_ERROR = "Couldn’t verify the Mac pairing file. See ios/RUN.md."
 PORT_ERROR = f"Couldn’t verify Castle AM at 127.0.0.1:{bridge.PORT}. Check the local port and try again."
@@ -44,7 +45,10 @@ def iphone():
                 continue
             if requested and requested != device["udid"].upper():
                 continue
-            rank = (device["state"] == "Booted", model.endswith("17e"), version)
+            state = device["state"]
+            if state not in ("Booted", "Booting", "Shutdown"):
+                continue
+            rank = (state == "Booted", state == "Booting", model.endswith("17e"), version)
             choices.append((rank, device))
     if not choices:
         if requested:
@@ -133,9 +137,9 @@ def companion():
                 child.wait()
 
 
-def pair(udid):
+def pair(udid, app_id):
     token = pairing_token()
-    data = Path(output("xcrun", "simctl", "get_app_container", udid, APP, "data"))
+    data = Path(output("xcrun", "simctl", "get_app_container", udid, app_id, "data"))
     relative = Path("Library/Application Support/Castle")
     target = data / relative
     if not data.is_absolute() or not data.is_dir() or target.resolve() != data.resolve() / relative:
@@ -144,9 +148,7 @@ def pair(udid):
     bridge._save(target / "token", token)  # Atomic replacement with mode 0600.
 
 
-def main():
-    phone = iphone()
-    udid = phone["udid"]
+def prepare_narration():
     print("Preparing local narration (354 MB on the first run).")
     # Release the audio libraries before the launcher settles in for a long session.
     try:
@@ -154,8 +156,13 @@ def main():
             [sys.executable, "-m", "server.audio", "--install-models"], check=True, capture_output=True
         )
     except subprocess.CalledProcessError:
-        raise SystemExit("Couldn’t download or verify the voice files. See server/AUDIO.md.") from None
+        raise SystemExit(
+            "Couldn’t download or verify the voice files. See server/AUDIO.md or open Preview Castle.command."
+        ) from None
 
+
+def install(phone):
+    udid = phone["udid"]
     print(f"Building Castle AM for {phone['name']}…")
     subprocess.run(
         [
@@ -176,13 +183,38 @@ def main():
         check=True,
     )
 
-    print("Opening the iPhone and pairing it with this Mac…")
-    run("xcrun", "simctl", "bootstatus", udid, "-b")
-    run("xcrun", "simctl", "install", udid, DERIVED / "Build/Products/Debug-iphonesimulator/CastleAM.app")
+    bundle = DERIVED / "Build/Products/Debug-iphonesimulator/CastleAM.app"
+    app_id = plistlib.loads((bundle / "Info.plist").read_bytes()).get("CFBundleIdentifier")
+    if not isinstance(app_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", app_id):
+        raise SystemExit("Castle AM has an invalid bundle identifier. Check ios/Config.xcconfig.")
+    print(f"Opening {phone['name']}…")
+    # Wait for just this iPhone. Never boot a different device or erase its app data.
+    boot = ["-b"] if phone["state"] == "Shutdown" else []
+    run("xcrun", "simctl", "bootstatus", udid, *boot)
+    run("xcrun", "simctl", "install", udid, bundle)
+    return app_id
+
+
+def launch(udid, app_id):
+    run("xcrun", "simctl", "launch", udid, app_id)
+    show_phone(udid)
+
+
+def main(*, preview=False):
+    phone = iphone()
+    udid = phone["udid"]
+    if not preview:
+        prepare_narration()
+    app_id = install(phone)
+    if preview:
+        # Do not probe a local service, copy a token or undo an existing pairing.
+        launch(udid, app_id)
+        print("Castle AM is open. Choose Reels → Replays to watch the four included films.")
+        return
+    print("Pairing the iPhone with this Mac…")
     with companion() as child:
-        pair(udid)
-        run("xcrun", "simctl", "launch", udid, APP)
-        show_phone(udid)
+        pair(udid, app_id)
+        launch(udid, app_id)
         if child is None:
             print("Castle AM is open. The existing Mac companion is still running.")
             return
@@ -197,10 +229,13 @@ def stop(*_):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preview", action="store_true", help="Use the included reels without Mac setup")
+    args = parser.parse_args()
     signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
-        main()
+        main(preview=args.preview)
     except KeyboardInterrupt:
         print("\nCastle AM stopped.")
     except (OSError, subprocess.CalledProcessError, ValueError):
