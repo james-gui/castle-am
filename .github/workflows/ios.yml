@@ -1,0 +1,41 @@
+name: iOS simulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build iPhone app and share extension
+        run: |
+          set -eo pipefail
+          xcodebuild -version
+          xcodebuild -project ios/CastleAM.xcodeproj -scheme CastleAM -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/build.log"
+          mkdir -p artifacts
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/CastleAM.app"
+          test -f "$APP/PlugIns/CastleShare.appex/CastleShare"
+          test -f "$APP/Reels.html"
+          ditto -c -k --keepParent "$APP" artifacts/CastleAM-Simulator.zip
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Boot iPhone and open the installed app
+        run: |
+          set -eo pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,devices in reversed(list(json.load(sys.stdin)["devices"].items())) if "iOS" in r for d in devices if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" com.jamesgui.castleam
+          sleep 12
+          xcrun simctl io "$DEVICE" screenshot artifacts/Launch.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CastleAM-simulator
+          path: artifacts/
+          retention-days: 7

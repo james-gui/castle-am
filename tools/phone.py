@@ -63,6 +63,7 @@ def serve(host, port, anytime):
     prefix = "/" + secrets.token_urlsafe(18) + "/"
     gate = Morning(anytime)
     routes = {
+        "inbox": (ROOT / "ios/App/Reels.html", "text/html; charset=UTF-8"),
         "studio": (ROOT / "index.html", "text/html; charset=UTF-8"),
         "amazon.mp4": (ROOT / "media/amazon.mp4", "video/mp4"),
         "broad.mp4": (ROOT / "media/broad.mp4", "video/mp4"),

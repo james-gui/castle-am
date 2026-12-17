@@ -1,0 +1,336 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		CA0000000000000000000001 = {
+			isa = PBXFileReference;
+			path = "Config.xcconfig";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.xcconfig";
+		};
+		CA0000000000000000000002 = {
+			isa = PBXFileReference;
+			path = "Inbox.entitlements";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.entitlements";
+		};
+		CA0000000000000000000003 = {
+			isa = PBXFileReference;
+			path = "App/CastleAM.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CA0000000000000000000004 = {
+			isa = PBXFileReference;
+			path = "Shared/Inbox.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CA0000000000000000000005 = {
+			isa = PBXFileReference;
+			path = "Share/ShareViewController.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CA0000000000000000000006 = {
+			isa = PBXFileReference;
+			path = "Share/Measure.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		CA0000000000000000000007 = {
+			isa = PBXFileReference;
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+			lastKnownFileType = "folder.assetcatalog";
+		};
+		CA0000000000000000000008 = {
+			isa = PBXFileReference;
+			path = "App/Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		CA0000000000000000000009 = {
+			isa = PBXFileReference;
+			path = "Share/Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		CA000000000000000000000A = {
+			isa = PBXFileReference;
+			path = "App/Reels.html";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.html";
+		};
+		CA000000000000000000000B = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "CastleAM.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		CA000000000000000000000C = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000004;
+		};
+		CA000000000000000000000D = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000003;
+		};
+		CA000000000000000000000E = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CA000000000000000000000C, CA000000000000000000000D);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA000000000000000000000F = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000010 = {
+			isa = PBXBuildFile;
+			fileRef = CA000000000000000000000A;
+		};
+		CA0000000000000000000011 = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000007;
+		};
+		CA0000000000000000000012 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CA0000000000000000000010, CA0000000000000000000011);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000015 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CA0000000000000000000013;
+			proxyType = 1;
+			remoteGlobalIDString = CA0000000000000000000014;
+			remoteInfo = CastleShare;
+		};
+		CA0000000000000000000016 = {
+			isa = PBXTargetDependency;
+			target = CA0000000000000000000014;
+			targetProxy = CA0000000000000000000015;
+		};
+		CA0000000000000000000018 = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000017;
+			settings = {
+				ATTRIBUTES = (RemoveHeadersOnCopy);
+			};
+		};
+		CA0000000000000000000019 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CA0000000000000000000018);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+		};
+		CA000000000000000000001A = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID)";
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+			name = Debug;
+		};
+		CA000000000000000000001B = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID)";
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+			name = Release;
+		};
+		CA000000000000000000001C = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CA000000000000000000001A, CA000000000000000000001B);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA000000000000000000001D = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA000000000000000000001C;
+			buildPhases = (CA000000000000000000000E, CA000000000000000000000F, CA0000000000000000000012, CA0000000000000000000019);
+			buildRules = ();
+			dependencies = (CA0000000000000000000016);
+			name = CastleAM;
+			productName = CastleAM;
+			productReference = CA000000000000000000000B;
+			productType = "com.apple.product-type.application";
+		};
+		CA0000000000000000000017 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "CastleShare.appex";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		CA000000000000000000001E = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000004;
+		};
+		CA000000000000000000001F = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000005;
+		};
+		CA0000000000000000000020 = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000006;
+		};
+		CA0000000000000000000021 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (CA000000000000000000001E, CA000000000000000000001F, CA0000000000000000000020);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000022 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000023 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA0000000000000000000024 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).share";
+				INFOPLIST_FILE = "Share/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			};
+			name = Debug;
+		};
+		CA0000000000000000000025 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).share";
+				INFOPLIST_FILE = "Share/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			};
+			name = Release;
+		};
+		CA0000000000000000000026 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CA0000000000000000000024, CA0000000000000000000025);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA0000000000000000000014 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA0000000000000000000026;
+			buildPhases = (CA0000000000000000000021, CA0000000000000000000022, CA0000000000000000000023);
+			buildRules = ();
+			dependencies = ();
+			name = CastleShare;
+			productName = CastleShare;
+			productReference = CA0000000000000000000017;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CA0000000000000000000027 = {
+			isa = PBXGroup;
+			children = (CA000000000000000000000B, CA0000000000000000000017);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000028 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SWIFT_VERSION = "5.0";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				TARGETED_DEVICE_FAMILY = "1";
+				CODE_SIGN_STYLE = Automatic;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Debug;
+		};
+		CA0000000000000000000029 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SWIFT_VERSION = "5.0";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				TARGETED_DEVICE_FAMILY = "1";
+				CODE_SIGN_STYLE = Automatic;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Release;
+		};
+		CA000000000000000000002A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CA0000000000000000000028, CA0000000000000000000029);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA000000000000000000002B = {
+			isa = PBXGroup;
+			children = (CA0000000000000000000001, CA0000000000000000000002, CA0000000000000000000003, CA0000000000000000000004, CA0000000000000000000005, CA0000000000000000000006, CA0000000000000000000007, CA0000000000000000000008, CA0000000000000000000009, CA000000000000000000000A, CA0000000000000000000027);
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000013 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = "1600";
+			};
+			buildConfigurationList = CA000000000000000000002A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = CA000000000000000000002B;
+			productRefGroup = CA0000000000000000000027;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (CA000000000000000000001D, CA0000000000000000000014);
+		};
+	};
+	rootObject = CA0000000000000000000013;
+}

@@ -1,0 +1,3 @@
+// For device builds change this value to an identifier registered to your team.
+CASTLE_ID = com.jamesgui.castleam
+CASTLE_GROUP = group.$(CASTLE_ID).inbox
