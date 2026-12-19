@@ -80,9 +80,12 @@ jobs:
           FOCUS="$RUNNER_TEMP/FocusDD/Build/Products/Debug-iphonesimulator/CastleFocus.app"
           xcodebuild "${args[@]}" build
           python3 -I -B tests/native/check.py --bundle "$FOCUS"
+          ditto -c -k --keepParent "$FOCUS" artifacts/CastleFocus-Simulator.zip
+          ditto -x -k artifacts/CastleFocus-Simulator.zip "$RUNNER_TEMP/Unpacked"
+          echo "FOCUS_APP=$RUNNER_TEMP/Unpacked/CastleFocus.app" >> "$GITHUB_ENV"
           xcodebuild "${args[@]}" CASTLE_FOCUS_MODE=CASTLE_PAIRED build
           python3 -I -B tests/native/check.py --bundle "$FOCUS"
-      - name: Boot iPhone and open the installed app
+      - name: Boot iPhone and launch the two packaged simulator apps
         run: |
           set -eo pipefail
           DEVICE=$(python3 -c 'from tools.run_simulator import iphone; print(iphone(focus=True)["udid"])')
@@ -92,6 +95,13 @@ jobs:
           sleep 12
           test -n "$PID" && kill -0 "$PID" || { echo "Castle exited during launch"; exit 1; }
           xcrun simctl io "$DEVICE" screenshot artifacts/Launch.png
+          xcrun simctl install "$DEVICE" "$FOCUS_APP"
+          FOCUS_ID=$(plutil -extract CFBundleIdentifier raw "$FOCUS_APP/Info.plist")
+          xcrun simctl get_app_container "$DEVICE" "$FOCUS_ID" "group.$FOCUS_ID" >/dev/null
+          PID=$(xcrun simctl launch "$DEVICE" "$FOCUS_ID" | awk 'END { print $NF }')
+          sleep 8
+          test -n "$PID" && kill -0 "$PID" || { echo "Focus exited during launch"; exit 1; }
+          xcrun simctl io "$DEVICE" screenshot artifacts/Focus-Launch.png
       - uses: actions/upload-artifact@v4
         with:
           name: CastleAM-simulator
