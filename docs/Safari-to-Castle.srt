@@ -1,0 +1,53 @@
+1
+00:00:00,000 --> 00:00:02,680
+Open Safari on the iOS Simulator.
+
+2
+00:00:02,680 --> 00:00:04,850
+Castle AM pauses Hacker News
+for the morning brief.
+
+3
+00:00:04,850 --> 00:00:07,400
+Choose Watch brief and approve
+Safari’s request to open Castle AM.
+
+4
+00:00:12,890 --> 00:00:15,580
+Choose Finish later to leave
+before the reel ends.
+
+5
+00:00:15,580 --> 00:00:18,850
+Castle saves the playback position.
+Open Safari again.
+
+6
+00:00:18,850 --> 00:00:21,330
+The site is still paused.
+The recordings join on Resume brief.
+
+7
+00:00:21,330 --> 00:00:24,020
+Choose Resume brief and confirm
+Open in Castle AM.
+
+8
+00:00:24,150 --> 00:00:26,790
+Playback resumes 5.36 seconds
+into the same reel.
+
+9
+00:00:53,510 --> 00:00:56,500
+The reel ends. Castle AM starts
+a three-second countdown.
+
+10
+00:00:56,500 --> 00:00:58,900
+Safari returns automatically
+without another tap.
+
+11
+00:00:58,900 --> 00:01:02,340
+Reload Hacker News.
+The site stays open.
