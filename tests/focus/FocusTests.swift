@@ -32,11 +32,24 @@ struct FocusTests {
     throw Failure("Expected an error at line \(line)")
   }
 
-  static func main() async throws {
-    if CommandLine.arguments.dropFirst().first == "worker" {
-      try worker()
-      return
+  static func main() async {
+    let isWorker = CommandLine.arguments.dropFirst().first == "worker"
+    do {
+      if isWorker {
+        try worker()
+      } else {
+        try await suite()
+      }
+    } catch {
+      // Avoid turning an ordinary thrown error into an uncaught Swift trap.
+      let role = isWorker ? "worker" : "suite"
+      let message = "FocusTests \(role) failed: \(error)\n"
+      FileHandle.standardError.write(Data(message.utf8))
+      exit(EXIT_FAILURE)
     }
+  }
+
+  static func suite() async throws {
     let root = FileManager.default.temporaryDirectory
       .appendingPathComponent("focus-" + UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -484,31 +497,63 @@ struct FocusTests {
 
   static func processes(_ ledger: FocusLedger) throws {
     try ledger.configure(morning, choices: both)
-    func run(_ argument: String) throws -> [String] {
-      var jobs = [(Process, Pipe)]()
-      for _ in 0..<8 {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-        process.arguments = ["worker", ledger.directory.path, argument]
-        process.standardOutput = pipe
-        try process.run()
-        jobs.append((process, pipe))
+    func run(_ phase: String, ticket: String? = nil) throws -> [String] {
+      var jobs = [(Process, Pipe, URL)]()
+      var failures = [String]()
+      for index in 1...8 {
+        do {
+          let process = Process()
+          let pipe = Pipe()
+          // Stdout holds at most one UUID. Give stderr a file so a long crash
+          // report can't block a worker while the parent waits for another.
+          let log = ledger.directory.deletingLastPathComponent()
+            .appendingPathComponent("\(phase)-\(index).stderr")
+          try Data().write(to: log)
+          let output = try FileHandle(forWritingTo: log)
+          defer { try? output.close() }
+          process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+          process.arguments = ["worker", ledger.directory.path, ticket ?? phase]
+          process.standardOutput = pipe
+          process.standardError = output
+          try process.run()
+          jobs.append((process, pipe, log))
+        } catch {
+          failures.append("\(phase) worker \(index) failed to launch: \(error)")
+          break
+        }
       }
+      // Reap every launched child before the suite removes its shared directory.
       var results = [String]()
-      for (process, pipe) in jobs {
+      for (index, job) in jobs.enumerated() {
+        let (process, pipe, log) = job
         process.waitUntilExit()
-        try check(process.terminationStatus == 0)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let label = "\(phase) worker \(index + 1) (pid \(process.processIdentifier))"
+        let diagnostic: String
+        do {
+          let bytes = try Data(contentsOf: log)
+          diagnostic = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .newlines)
+        } catch {
+          failures.append("\(label) couldn't read stderr: \(error)")
+          diagnostic = ""
+        }
+        if process.terminationReason != .exit || process.terminationStatus != 0 {
+          let reason = process.terminationReason == .uncaughtSignal ? "signal" : "exit"
+          let detail = diagnostic.isEmpty ? "<empty stderr>" : diagnostic
+          failures.append("\(label) \(reason) \(process.terminationStatus): \(detail)")
+        } else if !diagnostic.isEmpty {
+          FileHandle.standardError.write(Data("\(label): \(diagnostic)\n".utf8))
+        }
         if !data.isEmpty {
           results.append(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines))
         }
       }
+      if !failures.isEmpty { throw Failure(failures.joined(separator: "\n")) }
       return results
     }
     let requests = try run("request")
     try check(requests.count == 8 && Set(requests).count == 1)
-    let opening = try run(requests[0])
+    let opening = try run("web", ticket: requests[0])
     let pass = try require(ledger.gate.pending(at: now + 2, in: la))
     try check(opening == [pass.token])
     try ledger.gate.checkpoint(pass, filmID: "saved", seconds: 2.5, at: now + 4, in: la)
