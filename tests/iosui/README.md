@@ -27,7 +27,7 @@ tests/iosui/run.sh "$device" "$scratch/Results" --focus
 
 With `--focus` the tests enter **Morning style**. The standard edition uses **New reel**. Both share extensions are named Castle AM, so keep only the edition under test installed on that simulator.
 
-The seed script puts a movie, a screenshot, a deliberately corrupt MP4 and an empty `CastleUITestDaily` directory in the disposable simulator’s On My iPhone folder. Run it once per simulator. It refuses to overwrite existing files.
+The seed script puts a movie, a screenshot, a deliberately corrupt MP4 and an empty `CastleUITestDaily` directory in the disposable simulator’s On My iPhone folder. Run it once per simulator. If the local folder is still missing after first boot, the script opens Files on that simulator and waits for iOS to create the folder. It refuses to overwrite existing files.
 
 Keep default simulator signing so the app and extension share their App Group. The runner checks the simulator UDID and refuses to overwrite an existing results folder. It leaves the simulator and references in place for inspection. Use a fresh app install before repeating the entire suite.
 

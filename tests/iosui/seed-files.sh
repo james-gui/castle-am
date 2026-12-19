@@ -9,11 +9,23 @@ if [[ ! "$device" =~ ^[[:xdigit:]-]{36}$ ]] ||
   print -u2 'Specify the UDID of a booted, disposable iPhone simulator.'
   exit 2
 fi
-group=$(xcrun simctl get_app_container "$device" com.apple.DocumentsApp groups |
-  awk -F '\t' '$1 == "group.com.apple.FileProvider.LocalStorage" { print $2 }')
-folder="$group/File Provider Storage"
-if [[ ! -d "$folder" || "${folder:A}" != *"/$device/data/Containers/Shared/AppGroup/"* ]]; then
-  print -u2 'Cannot find On My iPhone on the specified simulator.'
+# The first boot can finish before Files creates its local storage directory.
+# Wait for the system to create it. Never guess a container or create it here.
+folder=''
+for attempt in {1..30}; do
+  group=$(xcrun simctl get_app_container "$device" com.apple.DocumentsApp groups 2>/dev/null |
+    awk -F '\t' '$1 == "group.com.apple.FileProvider.LocalStorage" { print $2 }') || group=''
+  if [[ -n "$group" && -d "$group/File Provider Storage" ]]; then
+    folder="$group/File Provider Storage"
+    break
+  fi
+  if (( attempt == 1 )); then
+    xcrun simctl launch "$device" com.apple.DocumentsApp >/dev/null 2>&1 || true
+  fi
+  if (( attempt < 30 )); then sleep 1; fi
+done
+if [[ -z "$folder" || "${folder:A}" != *"/$device/data/Containers/Shared/AppGroup/"* ]]; then
+  print -u2 'Cannot find On My iPhone on the specified simulator after 30 attempts.'
   exit 2
 fi
 for name in CastleMovie.mp4 CastleStill.png CastleBroken.mp4 CastleUITestDaily; do
