@@ -35,11 +35,13 @@ Local speech determines scene boundaries. Original objects, charts and captions 
 
 ### Why interrupt a scroll?
 
-A message is easy to leave unread. The first app a person opens is an existing habit. With consent, Apple Shortcuts uses that moment to [start one portfolio reel](MORNING.md). The first frame answers how the account did. A visible countdown, one story and a return to the original app bound the interruption.
+A message is easy to leave unread. **Morning focus** puts a short portfolio reel at the point where a member opens a chosen app or site. In [the working Safari example](Instagram-in-Safari.mp4?raw=true), tapping **Watch brief** opens Castle. The first frame answers how the account did. The player shows how much time is left and offers to return after the final frame.
 
-The default player has no fast-forward or immediate skip. A pause or a different app preserves progress across launches. Finishing records the day before opening the return app, which prevents a loop. The member can always leave, turn off the redirect or enable a deliberate five-second skip. Technical failures have a way out. This adds friction, and cannot guarantee attention. The decision to retain it should depend on recall, user control and repeat use as well as completion.
+A pause or a different app preserves progress across launches. Completion is recorded before the return, which prevents a loop. The member can leave or turn off the rule. A playback failure offers a way out. Playback alone cannot establish attention. Keep this interruption only if members remember more and still want to use it.
 
-The trigger belongs to the phone owner. Castle cannot put itself into Instagram’s feed. Rendering can run without sending an alert. The demo uses a private folder to deliver from an awake Mac and checks a saved close when delivery is slow. A production service would need consent, secure device delivery, market-data rights and a renderer that works when the Mac sleeps.
+The [native app design](FOCUS.md#check-a-native-app-on-hardware) uses an Apple Screen Time shield with a button. It still needs a signed device test. The browser extension works on permitted websites. Both require the owner's choices. Castle cannot insert a reel into Instagram's feed.
+
+Rendering can run without sending an alert. The standalone app can receive updates through a private folder from an awake Mac. It checks a saved close when delivery is slow. A production service would need consent, secure device delivery, market-data rights and a renderer that works when the Mac sleeps.
 
 ## What would change the decision?
 

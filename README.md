@@ -4,24 +4,26 @@
 
 Castle turns the biggest changes in your account into a short, narrated video. The October 31 replay answers that question in 35 seconds. Tap the daily gain to check all eight contributions or open the transcript to trace a claim to its source.
 
-**Before the first scroll.** When you reach for Instagram, Castle can switch you into one portfolio reel. Leave early and the next app on your list resumes the same story. Finish it and the switch stays quiet for the rest of the day.
+Open Instagram Reels in Safari and Castle can pause it for **one portfolio update**. Put the phone down five seconds in and the next visit offers to resume the same film. Watch to the end and the sites you chose stay unlocked for the day.
 
-[Watch the 59-second switch](docs/Before-the-scroll.mp4?raw=true) · [Set up an iPhone](docs/MORNING.md) · [Full product demo](docs/Castle-AM-demo.mp4?raw=true) · [Demo guide](docs/DEMO.md)
+[Watch Instagram in Safari → Castle → Instagram](docs/Instagram-in-Safari.mp4?raw=true) · [Try it on a Mac](docs/FOCUS.md) · [Portfolio demo](docs/Castle-AM-demo.mp4?raw=true) · [Demo guide](docs/DEMO.md)
 
-For an offline walkthrough, open [docs/Watch.html](docs/Watch.html) in a browser after extracting the source. It includes the app switch, the full demo and the original reel with clickable chapters.
+<img src="docs/assets/instagram-gate.png" width="247" alt="The Castle AM Safari extension pauses a selected site"> <img src="docs/assets/instagram-player.png" width="247" alt="A narrated Amazon scene with a countdown"> <img src="docs/assets/instagram-resume.png" width="247" alt="Safari asks to resume the unfinished update">
 
-<img src="docs/assets/portfolio.png" width="252" alt="Portfolio balance, history and daily gain"> <img src="docs/assets/impact.png" width="252" alt="Daily impact with Amazon's gain and the other seven stocks' loss"> <img src="docs/assets/brief.png" width="252" alt="Amazon packages moving through a warehouse in the narrated reel">
+The 58-second recording shows Instagram’s website on an iPhone 14 Simulator, with the original narrated replay audio restored. A [second test on Hacker News](docs/Safari-to-Castle.mp4?raw=true) shows **Finish later** and a reload after completion. The separate Screen Time implementation for installed apps needs a signed iPhone test. The Simulator let us choose categories and open apps without showing a shield. Castle Focus uses no Shortcuts.
 
 ## Try Castle AM
 
 | Goal | What to open | What you need |
 | --- | --- | --- |
-| Test the switch on an iPhone | [CastleAMPhone scheme and Shortcuts steps](docs/MORNING.md) | Xcode, an Apple Account and your own phone. A Personal Team is sufficient for a short demo. |
-| Try the complete historical replay | [Preview Castle.command](Preview%20Castle.command) | Xcode and an iPhone simulator running iOS 17 or later |
-| Create new videos | [Run Castle.command](Run%20Castle.command) | Xcode, uv, Node.js with npm, Chrome or Chromium, internet for first setup |
-| Use current market data or analyze a public Short | [Save Castle API Key.command](Save%20Castle%20API%20Key.command) | A suitable Massive or Gemini account for the selected feature |
+| Watch the demo offline | [Watch.html](docs/Watch.html) in the extracted source | A browser. Three films have clickable chapters. |
+| Try a real app switch | [Preview Focus.command](Preview%20Focus.command) | Xcode and an iPhone Simulator with iOS 26.5 or later. [Allow the Safari extension](docs/FOCUS.md#try-it-in-simulator). |
+| Share clips and make new reels | [Run Focus.command](Run%20Focus.command) | The same Simulator, uv, Node.js with npm, Chrome or Chromium and internet for setup |
+| Refresh prices or analyze a public Short | [Save Castle API Key.command](Save%20Castle%20API%20Key.command) | A suitable Massive or Gemini account for the selected feature |
 
-Download the repository and double-click the launcher in Finder. The preview includes four fully narrated films, the charts, the reference importer, the share extension and a recall test. New films run on a paired Mac. No paid Apple membership is needed for the simulator. See [setup and troubleshooting](ios/RUN.md) or open the [Xcode project](ios/CastleAM.xcodeproj).
+Keep the whole repository together and double-click a launcher in Finder. The preview includes four narrated films, charts, local media measurements, a share extension and a recall exercise. The paired build adds the Mac renderer. No paid Apple membership is needed for either Simulator build. See [running Castle](ios/RUN.md) or [the Xcode project](ios/CastleAM.xcodeproj).
+
+<img src="docs/assets/portfolio.png" width="252" alt="Portfolio balance and daily gain"> <img src="docs/assets/impact.png" width="252" alt="Amazon's gain versus the other seven positions"> <img src="docs/assets/brief.png" width="252" alt="Amazon packages in a warehouse">
 
 ## What earns a place in the reel?
 
@@ -37,17 +39,15 @@ The bundled story uses [historical closes](server/replay.LICENSE) and [Amazon’
 
 <img src="docs/assets/reels.png" width="240" alt="Reels library with a New reel button"> <img src="docs/assets/reference.png" width="240" alt="Pulse selected in the compact New reel sheet"> <img src="docs/assets/remix.png" width="240" alt="The same Amazon impact in the custom Ticker tape cut">
 
-Choose **Reels → New reel** to change the narrator, length or style. Add [Pulse](docs/assets/Pulse.mp4?raw=true) from Photos to try an original reference. The iPhone estimates color, movement and pace. It sends rendering choices to the Mac. The text and figures come from the portfolio. The Mac draws each scene, records the narration and encodes a vertical MP4. A signed-in Codex CLI can optionally suggest camera moves.
+On the paired simulator choose **Reels → New reel**. In the standalone preview use **Reels → Morning style**. Share [Pulse](docs/assets/Pulse.mp4?raw=true) from Photos or add a permitted clip in Castle. The iPhone estimates color, movement and pace. A mix can draw on five enabled references. The Mac uses those settings and the member’s portfolio to draw new scenes, record narration and encode a vertical MP4. A signed-in Codex CLI can optionally suggest camera moves.
 
 Public YouTube analysis needs Gemini access and credit. Instagram and TikTok links can be saved with a manual style. Import a permitted local video for automatic measurements without a provider account. [Reference guide](server/INSPIRE.md)
 
 ## Meet the member in the morning
 
-<img src="docs/assets/morning-switch.png" width="244" alt="Choosing morning hours and Instagram"> <img src="docs/assets/morning-playing.png" width="244" alt="A narrated Amazon scene with no seek slider"> <img src="docs/assets/morning-resume.png" width="244" alt="Resume the same reel with 28 seconds left">
+Tap the sunrise on Portfolio to set hours and choose apps or Safari sites. A Safari visit opens the player after a tap and any system confirmation. A native Screen Time shield has its own **Watch brief** button. The player has pause and mute. **Finish later** saves progress. No scrubbing or ordinary skip is available in this flow. The owner can disable the rule at any time.
 
-Tap the sunrise on Portfolio. Set a window, choose the apps in Apple Shortcuts and use **Check morning brief**. The default watch has pause and mute. **Finish later** saves the position. There’s no fast-forward. A timed skip is opt-in. Once the last frame plays, Castle can return to the originating app. iOS always lets the member leave or disable the trigger.
-
-For a fresh update, **Prepare on Mac** can run without a notification. The companion needs an awake Mac. The standalone phone checks a private folder for the new film and its matching portfolio. A local notification and the iOS share sheet remain available. Keep personal editions private. [Setup, delivery and limits](docs/MORNING.md)
+For a fresh update, **Prepare on Mac** can run without a notification. Keep the companion awake. The standalone app can check a private folder for a new film and its matching portfolio. [Morning setup and delivery](docs/MORNING.md)
 
 ## Would someone remember more?
 

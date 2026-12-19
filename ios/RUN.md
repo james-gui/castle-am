@@ -1,28 +1,32 @@
 # Run Castle AM on a Mac
 
-Open full Xcode once, finish setup and install an **iPhone simulator with iOS 17 or later**. Keep the whole repository together. Both launchers build the native SwiftUI app and its share extension for Simulator without an Apple Developer membership or signing team.
+Open full Xcode once, finish setup and install an **iPhone simulator with iOS 26.5 or later**. Keep the whole repository together. The Focus launchers build the native SwiftUI app and its five extensions for Simulator. You can run them with a free Apple account.
 
 ## Test the switch
 
-[Watch the one-minute recording](../docs/Before-the-scroll.mp4?raw=true) or follow [Before the first scroll](../docs/MORNING.md). Tap the sunrise on Portfolio. Try **Preview reel** or run **Check morning brief** manually in Apple Shortcuts. The **CastleAMPhone** scheme is for a physical iPhone using a Personal Team. The two launchers below target **CastleAM** on Simulator.
+[Watch Instagram in Safari](../docs/Instagram-in-Safari.mp4?raw=true) or follow [the Focus guide](../docs/FOCUS.md). On the simulator tap the sunrise, choose **Safari sites** and select Hacker News or Instagram. Select **All day** and **Start focus**. In the simulated iPhone’s **Settings → Apps → Safari → Extensions**, turn on Castle AM and allow the relevant domain. Visit the site in Safari.
+
+Tap **Watch brief** and accept the system prompt. Press Home after a few seconds. Tap Safari to resume. On completion wait for the return countdown, then reload the site. The first watch releases the selected sites for that local day. Use an unused simulator to repeat it immediately.
+
+The installed-app option uses Apple Screen Time. The simulator let us save categories but showed no app shield. [Testing a native app](../docs/FOCUS.md#check-a-native-app-on-hardware) requires a properly provisioned device.
 
 ## Watch the demo with Xcode alone
 
-Double-click [Preview Castle.command](../Preview%20Castle.command) in Finder. The first build may take a minute. Once Xcode and the simulator are installed, the preview works offline. It uses the Python supplied with Xcode and skips all renderer downloads, provider accounts and Mac pairing.
+Double-click [Preview Focus.command](../Preview%20Focus.command) in Finder. The first build may take a minute. It uses Python supplied with Xcode, skips all renderer downloads and needs no provider accounts or Mac pairing. The replay works offline. A website needs a network connection.
 
 1. On **Portfolio**, tap the featured film. The eight simulated holdings gained $440.89 on October 31, 2025. Amazon alone added $512.64.
 2. Open **Reels → Replays** to compare four edits. **Transcript** shows the chapters and sources.
-3. Choose **New reel → Visual style**, then **Play sample**. Under **Voice & length**, listen to Heart or Michael. Back on **Reels**, tap **Add reference** to import a local clip or still for on-device analysis.
+3. Open **Reels → Morning style**. Try adding a permitted movie or still, or share a video from Photos to Castle AM. A connected daily folder can send the settings back to the Mac.
 4. Try **Settings → About → Test the format** for the video versus headlines exercise.
 
-**Offline** in Settings is expected on a fresh preview. You can close Terminal after launch. Both launchers keep the same app data. Preview leaves existing pairings alone, so a previously paired phone can still reconnect to a running companion. For a clean demo, choose an unused simulator below.
+You can close Terminal after launching the preview. It uses the same app identifier as the paired Focus build, so changing editions keeps the saved selection and watch state. The standalone preview can import a verified personal edition through Files. Run the paired build for on-demand generation.
 
-You can also open [CastleAM.xcodeproj](CastleAM.xcodeproj) in Xcode, select the **CastleAM** scheme and an iPhone Simulator, then press **⌘R**.
+To build directly in Xcode, open [CastleAM.xcodeproj](CastleAM.xcodeproj), select **CastleFocus** and an iPhone Simulator, then press **⌘R**. The project defaults to standalone. Keep simulator signing enabled so all extensions can use the same App Group.
 
 ## Create a new reel
 
 1. Install **uv**, **Node.js 18 or newer with npm**, and **Google Chrome**. With Homebrew, use `brew install uv node` and `brew install --cask google-chrome` for any missing tools. The launcher also recognizes Chromium in Applications or your home Applications folder. To choose another compatible browser, set `CHROMIUM` to the absolute path of its executable.
-2. Double-click [Run Castle.command](../Run%20Castle.command) with an internet connection. It sets up Python 3.12 in `.venv`, installs the Python and renderer packages, then downloads and verifies about 354 MB of [Kokoro narration files](../server/AUDIO.md). The default folder is `../sound/timed` relative to the repository. Set `KOKORO_DIR` before launch to use another folder.
+2. Double-click [Run Focus.command](../Run%20Focus.command) with an internet connection. It sets up Python 3.12 in `.venv`, installs the Python and renderer packages, then downloads and verifies about 354 MB of [Kokoro narration files](../server/AUDIO.md). The default folder is `../sound/timed` relative to the repository. Set `KOKORO_DIR` before launch to use another folder.
 3. Look for **Settings → Mac companion → Connected locally**. For a recording or a demo without accounts, use **Market data → Amazon earnings** and leave **Astra direction** off.
 4. Open **Reels → New reel**, choose a style, voice and length, then tap **Create reel**. Tap **Your reel is ready** to play it. Find it again in **Reels → My reels**.
 
@@ -38,15 +42,19 @@ For [daily iPhone delivery](../docs/MORNING.md#get-a-fresh-personal-reel-each-mo
 
 ## Choose a simulator or run from Terminal
 
-The launcher prefers a booted iPhone, then one already starting up, then an iPhone 17e. It leaves other devices alone. From the repository root, run either launcher. To target a specific simulator, replace the placeholder with its identifier from the list.
+The Focus launcher prefers an existing compatible simulator named **Castle Focus Demo**. Otherwise it prefers a booted iPhone, then one already starting up, then an iPhone 17e. It leaves other devices alone. From the repository root, run either launcher. To target a specific simulator, replace the placeholder with its identifier from the list.
 
 ```sh
 xcrun simctl list devices available
-CASTLE_DEVICE_ID="YOUR-IPHONE-UDID" ./Preview\ Castle.command
+CASTLE_DEVICE_ID="YOUR-IPHONE-UDID" ./Preview\ Focus.command
 ```
 
-For the paired app, substitute `./Run\ Castle.command`. If a downloaded archive lost the executable flags, use `/bin/zsh -f "Preview Castle.command"` or `/bin/zsh -f "Run Castle.command"` from the repository root.
+For the paired app, substitute `./Run\ Focus.command`. If a downloaded archive lost the executable flags, use `/bin/zsh -f "Preview Focus.command"` or `/bin/zsh -f "Run Focus.command"` from the repository root.
 
 ## Reconnect
 
-If the paired app shows **Offline**, reopen **Run Castle.command** and use the circular arrow beside **Mac companion** in Settings. If the local port is busy, stop an older Castle session in its own Terminal window. The [companion](../server/BRIDGE.md) listens only on `127.0.0.1:58271`. The full launcher verifies the private file at `~/Library/Application Support/CastleAM/token` and copies it to this app’s simulator container. Keep that file private. There’s no need to paste a token or reset the phone.
+If the paired app shows **Offline**, reopen **Run Focus.command** and use the circular arrow beside **Mac companion** in Settings. If the local port is busy, stop an older Castle session in its own Terminal window. The [companion](../server/BRIDGE.md) listens only on `127.0.0.1:58271`. The full launcher verifies the private file at `~/Library/Application Support/CastleAM/token` and copies it to this app’s simulator container. Keep that file private. There’s no need to paste a token or reset the phone.
+
+## Older iOS 17 builds
+
+The earlier [Preview Castle.command](../Preview%20Castle.command) and [Run Castle.command](../Run%20Castle.command) launch **CastleAM**. **CastleAMPhone** supports standalone file import with a Personal Team. Those builds predate Morning focus. Use one edition per simulator when testing the share sheet because both share extensions display the name Castle AM.
