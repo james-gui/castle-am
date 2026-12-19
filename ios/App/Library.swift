@@ -79,6 +79,7 @@ final class Library: ObservableObject {
   private var retry: Task<Void, Never>?
   private var active = false
   private var handlingQueue = false
+  private var drainRequested = false
   private var firstConnection = true
   private var morningJob: Job?
   private var retries = 0
@@ -605,8 +606,9 @@ final class Library: ObservableObject {
     guard entry.preview || entry.day == DeliveryRequest.localDay() else { return }
     guard visit?.id != entry.id else { return }
     clearDelivery()
-    // A manual download can finish after both the handoff and a quick exit.
+    // Let the visit start immediately, even while an earlier download finishes.
     playRevision = UUID()
+    pendingPlay = nil
     visit = entry
     visitError = nil
     visitNeedsNewReel = false
@@ -910,8 +912,10 @@ final class Library: ObservableObject {
     let activeRevision = playRevision
     pendingPlay = episode.id
     defer {
-      pendingPlay = nil
-      if deliveryPending && delivery != request { Task { await resumeDelivery() } }
+      if activeRevision == playRevision {
+        pendingPlay = nil
+        if deliveryPending && delivery != request { Task { await resumeDelivery() } }
+      }
     }
     do {
       _ = try await Service.download(episode, video: true)
@@ -1012,6 +1016,9 @@ final class Library: ObservableObject {
     }
     analysing = true
     defer { analysing = false }
+    #if CASTLE_DELIVERY_TESTS
+      await Stub.analysing?.hold()
+    #endif
     let (data, response) = try await Companion.session.data(
       for: Companion.request("youtube", body: JSONEncoder().encode(["url": url]), timeout: 95))
     let decoder = JSONDecoder()
@@ -1024,14 +1031,28 @@ final class Library: ObservableObject {
     return Inspiration(
       name: meta.title, link: url, source: "gemini", summary: meta.summary, style: style)
   }
+  private var canDrainInbox: Bool {
+    active && !Task.isCancelled && visit == nil && !deliveryPending
+  }
   func drain() async {
-    guard !Task.isCancelled, visit == nil, !deliveryPending, !handlingQueue,
-      let dir = try? Self.sharedInbox(),
+    guard canDrainInbox else { return }
+    if handlingQueue {
+      // Another activation can bring in shares after this batch was read.
+      drainRequested = true
+      return
+    }
+    guard let dir = try? Self.sharedInbox(),
       let pending = try? Inbox.pending(in: dir),
       !pending.isEmpty
     else { return }
     handlingQueue = true
-    defer { handlingQueue = false }
+    defer {
+      handlingQueue = false
+      if drainRequested {
+        drainRequested = false
+        Task { [weak self] in await self?.drain() }
+      }
+    }
     page = .reels
     if playback == nil { makingReel = true }
     for ref in pending {
@@ -1064,9 +1085,9 @@ final class Library: ObservableObject {
       } else {
         continue
       }
-      // If the app went to the background during analysis, leave the original
-      // share queued for its next activation instead of saving a cancellation.
-      guard !Task.isCancelled else { return }
+      // Analysis may outlive the presenting sheet or be interrupted by a visit.
+      // Leave the share for the next activation or visit dismissal.
+      guard canDrainInbox else { return }
       item.id = ref.id
       let retained = saveReference(item)
       if let saved: [Inspiration] = Self.read("references"),

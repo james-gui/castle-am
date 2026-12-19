@@ -50,7 +50,7 @@ final class Memory {
   static var created = [Options]()
   static var reject = false
   static var saveError: Companion.Failure?
-  static var reading: Gate?, posting: Gate?, downloading: Gate?, generating: Gate?
+  static var reading: Gate?, posting: Gate?, downloading: Gate?, generating: Gate?, analysing: Gate?
   static var heldID: String?
   static var failedDownloads = Set<String>()
   static var generationFailure: Companion.Failure?
@@ -79,6 +79,7 @@ final class Memory {
     posting = nil
     downloading = nil
     generating = nil
+    analysing = nil
     heldID = nil
     failedDownloads = []
     generationFailure = nil
@@ -202,6 +203,7 @@ func film(_ id: String) -> Episode {
     await rapidVisits()
     await interruptedManualPlay()
     await visitSheetsAndInbox()
+    await interruptedInbox()
     await visitBackground()
     await visitDayChange()
     if !failures.isEmpty {
@@ -254,7 +256,8 @@ func film(_ id: String) -> Episode {
     try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     Stub.inboxDirectory = folder
-    let library = Library()
+    let library = await activated()
+    await until("empty reference inbox") { Stub.inboxReads > 0 }
     let link = Reference.parse("https://www.youtube.com/shorts/FvZKVLYIgro?si=discard")!
     let original = Inspiration(
       name: "My saved clip", link: link, source: "local", summary: "Measured",
@@ -661,11 +664,21 @@ extension DeliveryTests {
     await until("manual download") { gate.entered && library.pendingPlay == Stub.heldID }
     let visit = MorningVisit(destination: .maps)
     await library.beginVisit(visit)
+    checkFilm(library, visit, "morning")
     library.endVisit(visit.id)
+    let replacement = Gate()
+    Stub.heldID = "new-manual"
+    Stub.downloading = replacement
+    let fresh = Task { await library.play(film("new-manual")) }
+    await until("replacement download") { replacement.entered }
     gate.open()
     await old.value
-    check(library.playback == nil && library.seekingChapter == 0,
-          "Skipping a visit must not revive a superseded manual download")
+    check(library.playback == nil && library.seekingChapter == 0 && library.pendingPlay == "new-manual",
+          "A superseded download must neither play nor clear its replacement")
+    replacement.open()
+    await fresh.value
+    check(library.playback?.id == "new-manual" && library.pendingPlay == nil,
+          "Only the replacement should play")
     library.deactivate()
   }
 }
@@ -1133,6 +1146,57 @@ extension DeliveryTests {
           && (try! Inbox.pending(in: folder)).isEmpty, "Process the pending share after returning")
     library.saveOptions(immediate: true) // Cancel the delayed write before resetting the stub.
     library.deactivate()
+  }
+
+  static func interruptedInbox() async {
+    enum Interruption { case background, visit, secondShare }
+    for interruption in [Interruption.background, .visit, .secondShare] {
+      Stub.reset()
+      let folder = URL.temporaryDirectory.appending(path: "castle-inbox-" + UUID().uuidString)
+      try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: folder) }
+      Stub.inboxDirectory = folder
+      let library = await activated()
+      await until("initial inbox check") { Stub.inboxReads == 1 }
+      let gate = Gate()
+      Stub.analysing = gate
+      let short = Reference.bookmark("https://youtu.be/FvZKVLYIgro", look: "auto")!
+      try! Inbox.write(short, to: folder)
+      // The task started after dismissing a sheet isn't owned by the activation timer.
+      let processing = Task { await library.drain() }
+      await until("YouTube analysis") { gate.entered }
+      let visit = MorningVisit(destination: .instagram)
+      let next = Reference(link: "https://www.instagram.com/reel/sample_id/", look: "ink")
+      if interruption == .visit {
+        await library.beginVisit(visit)
+        checkFilm(library, visit, "morning")
+      } else {
+        library.deactivate()
+        if interruption == .secondShare {
+          try! Inbox.write(next, to: folder)
+          Notifications.checkedPlan = nil
+          library.activate()
+          await until("reopened with another share") { Notifications.checkedPlan != nil }
+          await library.drain()
+        }
+      }
+      gate.open()
+      await processing.value
+      if interruption != .secondShare {
+        check(library.references.isEmpty && library.inspected == nil
+              && (try! Inbox.pending(in: folder)).map(\.id) == [short.id],
+              "An interrupted analysis must leave its share queued during \(interruption)")
+        if interruption == .visit { library.endVisit(visit.id) } else { library.activate() }
+      }
+      await until("deferred inbox import after \(interruption)") {
+        (try! Inbox.pending(in: folder)).isEmpty
+      }
+      let expected = interruption == .secondShare ? [next.id, short.id] : [short.id]
+      check(library.references.map(\.id) == expected && library.inspected?.id == short.id,
+            "Process every queued share once after \(interruption)")
+      library.saveOptions(immediate: true)
+      library.deactivate()
+    }
   }
 
   static func visitBackground() async {
