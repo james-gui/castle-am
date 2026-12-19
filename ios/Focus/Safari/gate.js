@@ -1,11 +1,18 @@
-// An isolated-world content script. Only the extension's own dialog touches the page.
+// An isolated-world content script. Never read or transmit page text or media URLs.
 (() => {
   if (window !== window.top || location.protocol !== "https:" || location.port) return;
 
   let current, minute, timeout, generation = 0;
+  function quiet(event) {
+    // A feed can try to autoplay while the dialog is covering it.
+    if (current && event.target instanceof HTMLMediaElement) event.target.pause();
+  }
+
   function clear() {
-    current?.dialog.close();
-    current?.host.remove();
+    if (!current) return;
+    document.removeEventListener("play", quiet, true);
+    current.dialog.close();
+    current.host.remove();
     current = null;
   }
 
@@ -67,7 +74,9 @@
         </footer>
       </main>`;
     const link = dialog.querySelector("a");
-    link.addEventListener("click", event => { if (!event.isTrusted) event.preventDefault(); });
+    link.addEventListener("click", event => {
+      if (!event.isTrusted || !link.hasAttribute("href")) event.preventDefault();
+    });
     dialog.querySelector("button").addEventListener("click", leave);
     dialog.addEventListener("cancel", leave);
     dialog.querySelector("small").textContent = "Paused in Safari · " + location.hostname;
@@ -77,24 +86,38 @@
 
   function update(result) {
     if (result?.active !== true) return clear();
-    current ??= create();
+    if (!current) {
+      current = create();
+      document.addEventListener("play", quiet, true);
+      for (const media of document.querySelectorAll("video, audio")) {
+        if (!media.paused) media.pause();
+      }
+    }
     const { host, dialog, link } = current;
     dialog.querySelector("h1").textContent = result.resume ? "Pick up where you left off." : "Before you scroll.";
     link.textContent = result.resume ? "Resume brief" : "Watch brief";
     link.href = result.url;
+    link.removeAttribute("aria-disabled");
     if (!host.isConnected) document.documentElement.append(host);
     if (!dialog.open) dialog.showModal();
   }
 
-  function suspend() {
+  function suspend(keepCover = false) {
     ++generation;
     clearTimeout(minute);
     clearTimeout(timeout);
-    clear();
+    // Keep an active cover in the app switcher. A foreground check must
+    // refresh the link before the user can launch Castle from this tab.
+    if (keepCover && current) {
+      current.link.removeAttribute("href");
+      current.link.setAttribute("aria-disabled", "true");
+    } else {
+      clear();
+    }
   }
 
   function check() {
-    if (document.hidden) return suspend();
+    if (document.hidden) return suspend(true);
     const request = ++generation;
     clearTimeout(minute);
     clearTimeout(timeout);
@@ -118,7 +141,7 @@
   }
 
   window.addEventListener("pageshow", check);
-  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pagehide", event => suspend(event.persisted));
   window.addEventListener("focus", check);
   document.addEventListener("visibilitychange", check);
   if (document.documentElement) check();

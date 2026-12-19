@@ -63,6 +63,16 @@ The test confirms Apple’s site loads normally, then opens Hacker News in Safar
 
 Run on a fresh fixture or a copy made before watching to repeat the complete trip on the same day. This test exercises Safari web access. Verifying an installed app shield requires a separate device test with Screen Time permission. See [the setup and verification guide](../../docs/FOCUS.md).
 
+### Instagram in Safari
+
+For the optional social site check, use a second disposable simulator with no watch recorded today. Select **Instagram** under **Safari sites** in Castle, save **All day**, allow instagram.com for the Castle extension in Settings, and open [Instagram Reels](https://www.instagram.com/reels/) in Safari. Wait for **Watch brief** to be visible before running this test. Instagram may take a while to load. No login is necessary.
+
+```sh
+tests/iosui/run.sh "$device" "$scratch/Instagram" --focus FocusUI/testInstagramWebRoundTrip
+```
+
+This check interrupts playback with the Home button, taps Safari and resumes. It expects no new watch request after the site reopens. The destination is the Instagram website. Use an empty test profile because the screenshots may include the current page or a cookie prompt.
+
 ## Inspect a run
 
 Supply one or more test identifiers after the output directory and optional `--focus` flag to select individual tests.

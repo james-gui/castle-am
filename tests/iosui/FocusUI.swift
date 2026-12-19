@@ -90,7 +90,7 @@ import XCTest
     XCTAssertTrue(web.wait(for: .runningForeground, timeout: 8))
   }
 
-  private func enterCastle(_ action: String) {
+  private func enterCastle(_ action: String, returningTo destination: String = "Hacker News") {
     let link = web.links[action].firstMatch
     XCTAssertTrue(link.waitForExistence(timeout: 8), "Check the selected site, Safari permission and unfinished day.")
     XCTAssertTrue(link.isHittable)
@@ -104,7 +104,7 @@ import XCTest
     }
     XCTAssertTrue(castle.wait(for: .runningForeground, timeout: 10))
     XCTAssertTrue(castle.buttons["Leave early"].firstMatch.waitForExistence(timeout: 15))
-    XCTAssertTrue(castle.staticTexts["Then Hacker News"].waitForExistence(timeout: 10))
+    XCTAssertTrue(castle.staticTexts["Then " + destination].waitForExistence(timeout: 10))
     XCTAssertFalse(castle.sliders.firstMatch.exists)
     XCTAssertFalse(castle.buttons["Skip today"].exists)
     XCTAssertFalse(castle.buttons["Next reel"].exists)
@@ -120,6 +120,52 @@ import XCTest
     let parts = clock.split(separator: ":").compactMap { Int($0) }
     XCTAssertEqual(parts.count, 2)
     return try XCTUnwrap(parts.first) * 60 + (try XCTUnwrap(parts.last))
+  }
+
+  /// Start with a visible, already loaded instagram.com/reels/ tab in Safari.
+  /// This optional test uses Home without visiting the player's exit sheet.
+  func testInstagramWebRoundTrip() throws {
+    continueAfterFailure = false
+    let address = web.textFields["TabBarItemTitle"].firstMatch
+    let domain = web.staticTexts["Paused in Safari · www.instagram.com"].firstMatch
+    XCTAssertEqual(web.state, .runningForeground)
+    XCTAssertTrue(domain.waitForExistence(timeout: 10), "Allow Instagram for Castle AM and open the Reels tab in Safari.")
+    XCTAssertTrue(web.links["Watch brief"].firstMatch.waitForExistence(timeout: 8))
+    castle.terminate()
+    openSafariFromHome()
+    enterCastle("Watch brief", returningTo: "Instagram")
+    XCTAssertTrue(progress.waitForExistence(timeout: 6))
+    XCTAssertLessThanOrEqual(try elapsed(), 3)
+    let deadline = Date().addingTimeInterval(10)
+    while try elapsed() < 5, Date() < deadline {
+      XCTAssertEqual(castle.state, .runningForeground)
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    }
+    let before = try elapsed()
+    XCTAssertGreaterThanOrEqual(before, 5)
+    snap("Reel before Home")
+    openSafariFromHome()
+    XCTAssertTrue(domain.waitForExistence(timeout: 5))
+    enterCastle("Resume brief", returningTo: "Instagram")
+    let after = try elapsed()
+    XCTAssertGreaterThanOrEqual(after, before - 1)
+    XCTAssertLessThanOrEqual(after, before + 4)
+    snap("Resumed from Instagram in Safari")
+    XCTAssertTrue(castle.buttons["Stay in Castle"].firstMatch.waitForExistence(timeout: 90))
+    XCTAssertTrue(castle.staticTexts["You’re caught up"].exists)
+    let back = castle.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to Instagram'")).firstMatch
+    XCTAssertTrue(back.exists)
+    snap("Returning to Instagram")
+    XCTAssertTrue(web.wait(for: .runningForeground, timeout: 10))
+    XCTAssertTrue(address.waitForExistence(timeout: 10))
+    XCTAssertTrue((address.value as? String)?.contains("instagram.com") == true)
+    // Wait for a loaded page, not just an address bar during a navigation.
+    XCTAssertTrue(web.buttons["ReloadButton"].firstMatch.waitForExistence(timeout: 75))
+    XCTAssertTrue(web.webViews.firstMatch.waitForExistence(timeout: 8))
+    XCTAssertFalse(web.links["Watch brief"].waitForExistence(timeout: 2))
+    XCTAssertFalse(web.links["Resume brief"].exists)
+    XCTAssertFalse(domain.exists)
+    snap("Instagram web after the reel")
   }
 
   /// A real Safari icon, a cold app launch, an early exit, and a warm resume.

@@ -52,8 +52,19 @@ with sync_playwright() as playwright:
     assert ev("calls.length && !mounted()")
     ev("respond({active:false})")
     assert ev("!mounted() && document.body.innerText === 'Private content'")
+    ev("""() => {
+      window.pauses = 0;
+      const player = document.createElement('video');
+      Object.defineProperty(player, 'paused', {value: false});
+      player.pause = () => ++window.pauses;
+      document.body.append(player);
+      window.attemptPlayback = () => player.dispatchEvent(new Event('play'));
+    }""")
     ev("tick(41050)")
     ev("respond", active)
+    assert ev("pauses") == 1
+    ev("attemptPlayback()")
+    assert ev("pauses") == 2
     assert ev("mounted() && part('dialog').matches(':modal') && !testRoot.host.shadowRoot")
     assert ev("part('a').textContent") == "Watch brief"
     assert ev("part('a').href") == ticket
@@ -77,13 +88,22 @@ with sync_playwright() as playwright:
     assert ev("part('a').textContent") == "Resume brief"
     ev("fire('focus'); hidden(true)")
     ev("respond", active)
-    assert not ev("mounted()")
+    assert ev("mounted() && part('dialog').matches(':modal')")
+    assert ev("!part('a').hasAttribute('href') && part('a').getAttribute('aria-disabled') === 'true'")
     ev("hidden(false)")
+    page.touchscreen.tap(*ev("point('a')"))
+    assert ev("actions.at(-1)") == [True, True]
     ev("respond", active)
-    assert ev("mounted()")
+    assert ev("mounted() && part('a').hasAttribute('href') && !part('a').hasAttribute('aria-disabled')")
     ev("tick(41050); tick(3500)")
     ev("respond", active)
     assert not ev("mounted()")
+    ev("attemptPlayback()")
+    assert ev("pauses") == 2
+    ev("fire('pageshow')")
+    ev("respond", active)
+    ev("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+    assert ev("mounted() && !part('a').hasAttribute('href')")
     ev("fire('pageshow')")
     ev("respond", active)
     ev("fire('focus'); respond({active:false})")
@@ -100,4 +120,4 @@ with sync_playwright() as playwright:
     page.wait_for_url("about:blank", timeout=2500)
     assert not errors, errors
     browser.close()
-    print("Offline dialog, tap, resume, time boundary, stale replies, cleanup and leave passed")
+    print("Offline dialog, media, app switcher, resume, time boundary, stale replies, cleanup and leave passed")
