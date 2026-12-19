@@ -115,7 +115,14 @@ struct Portfolio: View {
   @State private var edition = false
   @State private var sort: Order = .impact
   @State private var redirect = false
+  #if CASTLE_SCREEN
+  @ObservedObject private var health = FocusStatus.shared
+  private var redirectOn: Bool { health.enabled && !health.needsSetup }
+  private var redirectLabel: String { health.label }
+  #else
   @State private var redirectOn = false
+  private var redirectLabel: String { redirectOn ? "On" : "Off" }
+  #endif
   enum Order: String, CaseIterable {
     case impact = "Daily impact"
     case value = "Position value"
@@ -160,7 +167,7 @@ struct Portfolio: View {
             MorningVisit.preferenceTitle, redirectOn ? "sunrise.fill" : "sunrise",
             selected: redirectOn, size: 34
           ) { redirect = true }
-          .accessibilityValue(redirectOn ? "On" : "Off")
+          .accessibilityValue(redirectLabel)
         }.padding(.trailing, -5)
           .padding(.top, 6)
         Balance(
@@ -263,7 +270,11 @@ struct Portfolio: View {
   }
 
   private func refreshRedirect() {
+    #if CASTLE_SCREEN
+    health.refresh()
+    #else
     redirectOn = (try? MorningGate.device.load().enabled) == true
+    #endif
   }
 }
 

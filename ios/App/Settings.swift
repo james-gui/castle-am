@@ -12,9 +12,17 @@ struct SettingsView: View {
   #if CASTLE_PHONE
     @State private var showDailyFolder = false
   #endif
+  #if CASTLE_SCREEN
+  @ObservedObject private var health = FocusStatus.shared
+  private var redirectStatus: String { health.label }
+  #else
   @State private var redirectStatus = "Off"
+  #endif
   @Environment(\.scenePhase) private var phase
   private func updateRedirect() {
+    #if CASTLE_SCREEN
+    health.refresh()
+    #else
     guard let window = try? MorningGate.device.load() else {
       redirectStatus = "Check setup"
       return
@@ -30,6 +38,7 @@ struct SettingsView: View {
     case .claimed, nil: redirectStatus = "Check setup"
     case .unclaimed: redirectStatus = "On"
     }
+    #endif
   }
   @State private var edition = false
   @State private var about = false

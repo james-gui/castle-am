@@ -419,8 +419,13 @@ private enum MorningOutcome {
   }
   var detail: String {
     switch self {
+    #if CASTLE_SCREEN
+    case .preview: "Your focus settings and watch progress are unchanged."
+    case .watched, .skipped: "Your selected apps and sites are open for the rest of today."
+    #else
     case .preview: "Your daily redirect is unchanged."
     case .watched, .skipped: "Your apps will open as usual for the rest of today."
+    #endif
     case .unsaved:
       "Castle couldn’t confirm today’s status. Check " + MorningVisit.preferenceTitle + " in Settings before switching apps."
     }

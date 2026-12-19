@@ -1,4 +1,6 @@
 #if CASTLE_SCREEN
+import Combine
+import FamilyControls
 import ManagedSettings
 #else
 import AppIntents
@@ -58,6 +60,7 @@ struct CastleHome: View {
           library.activate()
           #if CASTLE_SCREEN
           ScreenRules.foreground()
+          FocusStatus.shared.refresh()
           if let entry = try? FocusLedger.shared?.take() {
             CastleLaunch.shared.pending = .morning(MorningVisit(entry: entry))
           }
@@ -79,9 +82,17 @@ struct CastleHome: View {
       #if CASTLE_SCREEN
       .onReceive(NotificationCenter.default.publisher(for: ManagedSettingsStore.TokenExpiryMessage.name)) { _ in
         try? ScreenRules.sync(refresh: true)
+        FocusStatus.shared.refresh()
+      }
+      .onReceive(AuthorizationCenter.shared.$authorizationStatus.removeDuplicates()) { status in
+        if status == .denied {
+          ScreenRules.accessRevoked()
+          FocusStatus.shared.refresh()
+        }
       }
       .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
         ScreenRules.foreground()
+        FocusStatus.shared.refresh()
       }
       .onOpenURL { url in
         guard let id = FocusTicket.id(in: url) else { return }
@@ -145,8 +156,12 @@ struct CastleHome: View {
             .padding(.horizontal, 14).padding(.top, 5).shadow(
               color: .black.opacity(0.5), radius: 12
             )
-            .onTapGesture { withAnimation { library.banner = nil } }.transition(
-              .move(edge: .top).combined(with: .opacity))
+            #if CASTLE_SCREEN
+            .allowsHitTesting(false)
+            #else
+            .onTapGesture { withAnimation { library.banner = nil } }
+            #endif
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
       }
       .sheet(isPresented: $library.makingReel, onDismiss: resumeAfterDismissal) {

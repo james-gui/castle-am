@@ -5,9 +5,9 @@ import ManagedSettings
 
 /// A daily schedule owns one store. Never modify other Screen Time rules.
 enum ScreenRules {
-  static let activity = DeviceActivityName("castle.morning")
-  private static let store = ManagedSettingsStore(named: .init("castle.morning"))
-  private static let center = DeviceActivityCenter()
+  static var activity: DeviceActivityName { DeviceActivityName("castle.morning") }
+  private static var store: ManagedSettingsStore { ManagedSettingsStore(named: .init("castle.morning")) }
+  private static var center: DeviceActivityCenter { DeviceActivityCenter() }
 
   enum Issue: LocalizedError {
     case unavailable, approval, selection, length, token, empty
@@ -112,6 +112,7 @@ enum ScreenRules {
       throw Issue.unavailable
     }
     do {
+      let store = Self.store
       try ledger.reconcile(refresh: refresh ? refreshSelection : nil) { snapshot in
         guard snapshot.active, !snapshot.refreshFailed, let data = snapshot.choices.selection else {
           store.clearAllSettings()
@@ -134,10 +135,13 @@ enum ScreenRules {
   /// Permission can be revoked while Castle is suspended. Drop application
   /// choices immediately, but preserve an independently enabled Safari rule.
   @MainActor static func foreground() {
+    if AuthorizationCenter.shared.authorizationStatus == .denied { accessRevoked() }
+    else { try? sync() }
+  }
+
+  @MainActor static func accessRevoked() {
     guard let ledger = FocusLedger.shared else { store.clearAllSettings(); return }
-    if AuthorizationCenter.shared.authorizationStatus == .denied,
-      let snapshot = try? ledger.snapshot(), snapshot.choices.selection != nil
-    {
+    if let snapshot = try? ledger.snapshot(), snapshot.choices.selection != nil {
       var window = snapshot.window
       var remaining = snapshot.choices
       remaining.selection = nil

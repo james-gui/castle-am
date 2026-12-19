@@ -6,6 +6,47 @@ import FamilyControls
 import SafariServices
 import SwiftUI
 
+/// Shared by the portfolio, preferences and editor. Safari reports extension
+/// enablement here. Only a visit verifies permission for a particular site.
+@MainActor final class FocusStatus: ObservableObject {
+  static let shared = FocusStatus()
+  @Published private(set) var saved: FocusLedger.Snapshot?
+  @Published private(set) var extensionEnabled: Bool?
+  private var checking: Task<Void, Never>?
+  var extensionID: String? { Bundle.main.bundleIdentifier.map { $0 + ".safari" } }
+  var enabled: Bool { saved?.window.enabled == true }
+
+  var needsSetup: Bool {
+    guard enabled, let saved else { return false }
+    return saved.refreshFailed || (!saved.choices.sites.isEmpty && extensionEnabled != true)
+  }
+
+  var label: String {
+    guard let saved else { return "Check setup" }
+    guard enabled else { return "Off" }
+    if saved.refreshFailed { return "Update apps" }
+    if !saved.choices.sites.isEmpty && extensionEnabled != true {
+      return extensionEnabled == false ? "Set up Safari" : "Check Safari"
+    }
+    switch saved.status {
+    case .consumed: return "Done today"
+    case .skipped: return "Skipped today"
+    case .unfinished: return "In progress"
+    default: return saved.active ? "On now" : "Scheduled"
+    }
+  }
+
+  func refresh() {
+    saved = try? FocusLedger.shared?.snapshot()
+    checking?.cancel()
+    guard let extensionID else { return }
+    checking = Task {
+      let state = try? await SFSafariExtensionManager.stateOfExtension(withIdentifier: extensionID)
+      if !Task.isCancelled { extensionEnabled = state?.isEnabled }
+    }
+  }
+}
+
 /// The saved rule stays active while the owner edits a draft. Only an explicit
 /// save changes the shared schedule or what gets paused.
 struct MorningRedirectSettings: View {
@@ -23,12 +64,13 @@ struct MorningRedirectSettings: View {
   @State private var showSites = false
   @State private var period = Period.morning
   @State private var custom = MorningWindow()
-  @State private var saved: FocusLedger.Snapshot?
+  @ObservedObject private var health = FocusStatus.shared
+  private var saved: FocusLedger.Snapshot? { health.saved }
   @State private var busy = false
   @State private var message: String?
   @State private var destination: ReturnApp = .previous
   @State private var automatic = true
-  @State private var extensionEnabled: Bool?
+  private var extensionEnabled: Bool? { health.extensionEnabled }
 
   private var hasApps: Bool {
     !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty
@@ -53,14 +95,9 @@ struct MorningRedirectSettings: View {
 
   private var enabled: Bool { saved?.window.enabled == true }
 
-  private var status: String {
-    guard let saved, enabled else { return "Off" }
-    switch saved.status {
-    case .consumed: return "Done today"
-    case .skipped: return "Skipped today"
-    case .unfinished: return "In progress"
-    default: return saved.active ? "On now" : "Scheduled"
-    }
+  private var siteSummary: String {
+    if sites.count == 1, let site = sites.first { return site.name }
+    return sites.isEmpty ? "Choose" : "\(sites.count) selected"
   }
 
   var body: some View {
@@ -71,10 +108,11 @@ struct MorningRedirectSettings: View {
           HStack {
             Heading("Watch before scrolling")
             Spacer(minLength: 3)
-            Text(status).font(.footnote.weight(.semibold))
-              .foregroundStyle(enabled ? Color.mintGreen : Color.labelSoft)
+            Text(health.label).font(.footnote.weight(.semibold))
+              .foregroundStyle(health.needsSetup ? Color.orange : enabled ? Color.mintGreen : Color.labelSoft)
+              .fixedSize(horizontal: false, vertical: true)
           }
-          Text("Pause your picks until you finish one portfolio reel. Leave early and you’ll resume at the same spot.")
+          Text("Finish one portfolio reel to unlock the apps and sites you choose. Leave early and you’ll resume where you stopped.")
             .font(.subheadline).foregroundStyle(Color.labelSoft).lineSpacing(3).padding(.top, -12)
           targets
           schedule
@@ -87,7 +125,7 @@ struct MorningRedirectSettings: View {
                     systemImage: "play.fill")
             }.buttonStyle(ActionStyle(filled: false))
           }
-          if enabled || (saved == nil && message != nil) {
+          if enabled || saved == nil {
             Button("Turn off focus", role: .destructive, action: disable)
               .frame(maxWidth: .infinity, minHeight: 44).tint(.loss)
           }
@@ -102,7 +140,7 @@ struct MorningRedirectSettings: View {
     }
     .onAppear(perform: load)
     .onChange(of: phase) { _, value in
-      if value == .active { refreshStatus() }
+      if value == .active { health.refresh() }
     }
     .familyActivityPicker(
       title: "Choose apps",
@@ -141,13 +179,16 @@ struct MorningRedirectSettings: View {
             ForEach(Array(selection.applicationTokens.prefix(5)), id: \.self) { token in
               Label(token).labelStyle(.iconOnly)
             }
+            ForEach(Array(selection.categoryTokens.prefix(3)), id: \.self) { token in
+              Label(token).labelStyle(.iconOnly)
+            }
             Spacer()
             Button("Clear apps") { selection = FamilyActivitySelection() }
               .font(.subheadline).foregroundStyle(Color.labelSoft).frame(minHeight: 42)
           }.padding(.bottom, 6)
         }
         Hairline()
-        pickerRow("Safari sites", "safari", value: sites.isEmpty ? "Choose" : "\(sites.count) selected",
+        pickerRow("Safari sites", "safari", value: siteSummary,
                   expanded: showSites) {
           showSites.toggle()
         }
@@ -169,13 +210,18 @@ struct MorningRedirectSettings: View {
           }
         }
       }.padding(.horizontal, 16).tile(17)
+      #if targetEnvironment(simulator)
+      if hasApps {
+        SmallNote("Simulator can save app limits. Use an iPhone to verify blocking, or choose a Safari site to try the switch here.")
+      }
+      #endif
       if saved?.refreshFailed == true {
         SmallNote("Your app selection expired. Choose your apps again to restore Screen Time.")
       }
       if !sites.isEmpty {
         SmallNote(extensionEnabled == true
-          ? "Extension on. In Safari, allow Castle AM to run on the sites you picked."
-          : "Enable Castle AM in Safari and allow access to the sites you picked.")
+          ? "Extension on. In Safari, allow Castle AM on each site you chose."
+          : "In Settings → Apps → Safari → Extensions, turn on Castle AM. Allow access to each site you picked.")
         Button {
           openSafariSettings()
         } label: {
@@ -273,27 +319,16 @@ private var schedule: some View {
     }
   }
 
-  private var extensionID: String? { Bundle.main.bundleIdentifier.map { $0 + ".safari" } }
-
   private func openSafariSettings() {
-    guard let extensionID else { return }
+    guard let extensionID = health.extensionID else { return }
     Task {
       do { try await SFSafariSettings.openExtensionsSettings(forIdentifiers: [extensionID]) }
       catch { message = "Open Settings → Apps → Safari → Extensions → Castle AM." }
     }
   }
 
-  private func refreshStatus() {
-    saved = try? FocusLedger.shared?.snapshot()
-    if let extensionID {
-      Task { @MainActor in
-        extensionEnabled = try? await SFSafariExtensionManager.stateOfExtension(withIdentifier: extensionID).isEnabled
-      }
-    }
-  }
-
   private func load() {
-    refreshStatus()
+    health.refresh()
     guard let saved else {
       message = ScreenRules.Issue.unavailable.localizedDescription
       return
@@ -325,12 +360,13 @@ private var schedule: some View {
           try await authorization.requestAuthorization(for: .individual)
         }
         try ScreenRules.save(window, choices: FocusChoices(selection: data, sites: sites))
-        UserDefaults.standard.set(destination.rawValue, forKey: MorningVisit.returnKey)
+        UserDefaults.standard.set((data == nil ? ReturnApp.previous : destination).rawValue, forKey: MorningVisit.returnKey)
         UserDefaults.standard.set(automatic, forKey: MorningVisit.autoKey)
+        health.refresh()
         dismiss()
-        library.announce(!sites.isEmpty && extensionEnabled == false
-          ? "Saved. Enable Castle AM in Safari to pause your sites."
-          : "Morning focus saved")
+        if !sites.isEmpty, extensionEnabled != true {
+          library.announce("Saved. Enable Castle AM in Safari to pause your sites.")
+        }
       } catch { message = error.localizedDescription }
     }
   }
@@ -338,6 +374,7 @@ private var schedule: some View {
   private func disable() {
     do {
       try ScreenRules.disable()
+      health.refresh()
       dismiss()
       library.announce("Morning focus is off")
     } catch { message = error.localizedDescription }
