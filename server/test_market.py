@@ -285,6 +285,77 @@ class MarketTests(unittest.TestCase):
 
 
 class TransportTests(unittest.TestCase):
+    def test_progress_tracks_real_requests_waits_and_cache_without_private_fields(self):
+        events = []
+        delays = []
+
+        def report(stage, completed):
+            events.append((stage, completed))
+
+        def advance(seconds):
+            delays.append(seconds)
+            clock.time.return_value += seconds
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(m, "datetime", Clock),
+            patch.object(m, "time") as clock,
+            patch.object(m, "_key", return_value="test-placeholder"),
+            patch.object(m, "_request", side_effect=fixture_request) as request,
+        ):
+            folder = Path(tmp)
+            clock.time.return_value = 200
+            doc = m.snapshot(folder, progress=report, wait=advance)
+            self.assertEqual(delays, [61])
+            self.assertEqual(request.call_count, 9)
+            self.assertEqual(events, [
+                ("checking", 0), *(("prices", i) for i in range(6)),
+                ("limited", 5), *(("prices", i) for i in range(5, 8)), ("headlines", 8),
+            ])
+            self.assertEqual(m._read(folder / "requests.json"), [261] * 4)
+
+            events.clear()
+            self.assertEqual(m.snapshot(folder, progress=report, wait=advance), doc)
+            self.assertEqual(events, [("checking", 0)])
+            self.assertEqual(request.call_count, 9)
+
+            # Price files are still valid. Only the optional news request needs a slot.
+            m._reserve(folder)
+            events.clear()
+            request.side_effect = m.MarketError("Headlines unavailable")
+            with patch.object(m, "_age", return_value=7200):
+                result = m.snapshot(folder, progress=report, wait=advance)
+            self.assertEqual(delays, [61, 61])
+            self.assertEqual(request.call_count, 10)
+            self.assertEqual(events, [
+                ("checking", 0), *(("prices", i) for i in range(8)),
+                ("headlines", 8), ("limited", 8), ("headlines", 8),
+            ])
+            self.assertEqual(result["holdings"], doc["holdings"])
+            self.assertEqual(result["news"], [])
+            clock.sleep.assert_not_called()
+
+    def test_interrupting_a_queued_fetch_leaves_owner_and_quota_alone(self):
+        events = []
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(m.fcntl, "flock", side_effect=BlockingIOError),
+            patch.object(m, "_key") as key,
+            patch.object(m, "_request") as request,
+        ):
+            def cancel(seconds):
+                raise InterruptedFetch()
+
+            class InterruptedFetch(Exception):
+                pass
+
+            with self.assertRaises(InterruptedFetch):
+                m.snapshot(tmp, progress=lambda *args: events.append(args), wait=cancel)
+            self.assertEqual(events, [("queued", 0)])
+            self.assertFalse((Path(tmp) / "requests.json").exists())
+            request.assert_not_called()
+            key.assert_not_called()
+
     def test_no_redirects_or_credentials_in_url(self):
         token = "test-placeholder"
         with patch.object(m.http.client, "HTTPSConnection") as connect:

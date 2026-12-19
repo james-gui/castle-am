@@ -142,6 +142,86 @@ class LocalFiles(Isolated):
         self.snapshot.assert_not_called()
 
 
+class MarketJobs(Isolated):
+    def setUp(self):
+        self.fetch = market.snapshot
+        # Keep these mocks active through worker cleanup, including test failures.
+        self.key = self.enterContext(patch.object(market, "_key", return_value="test-placeholder"))
+        self.request = self.enterContext(patch.object(market, "_request", side_effect=AssertionError()))
+        super().setUp()
+
+    def test_only_known_steps_reach_the_job_and_progress_never_rewinds(self):
+        observed = []
+
+        def prices(folder, *, refresh, progress, wait):
+            for stage, count in [
+                ("prices", 0), ("prices", 5), ("limited", 5), ("prices", 5),
+                (SECRET, 5), ("prices", 999), ("prices", 7),
+                ("limited", 8), ("headlines", 8),
+            ]:
+                progress(stage, count)
+                observed.append(self.app.state()["job"])
+            return dict(market.historical(), provider="Massive")
+
+        self.snapshot.side_effect = prices
+        self.app.post("/generate", {"edition": "personal"})
+        self.wait()
+        self.assertEqual([job["phase"] for job in observed], [
+            "Checking price 1 of 8", "Checking price 6 of 8", "Waiting for Massive · 5/8",
+            "Checking price 6 of 8", "Checking price 6 of 8", "Checking price 6 of 8",
+            "Checking price 8 of 8", "Waiting for Massive · news", "Checking headlines",
+        ])
+        fractions = [job["progress"] for job in observed]
+        self.assertEqual(fractions, sorted(fractions))
+        self.assertEqual(fractions[1:4], [fractions[1]] * 3)
+        self.assertGreater(fractions[1], 0.02)
+        self.assertLess(fractions[-1], 0.07)
+        self.assertNotIn(SECRET, json.dumps(observed))
+
+    def cancel_during_wait(self, label):
+        self.snapshot.side_effect = self.fetch
+        original_wait = self.app._market_wait
+
+        def waiting(seconds):
+            self.entered.set()
+            original_wait(seconds)
+
+        with patch.object(self.app, "_market_wait", side_effect=waiting):
+            job = self.app.post("/generate", {"edition": "personal"})
+            self.assertTrue(self.entered.wait(2))
+            self.assertEqual(self.app.state()["job"]["phase"], label)
+            self.app.post("/cancel", {"id": job["id"]})
+            stopped = self.wait("cancelled")
+        self.request.assert_not_called()
+        self.assertIsNone(stopped["error"])
+        self.assertEqual(self.app.state()["issue"], "")
+        self.render.assert_not_called()
+
+    def test_real_quota_wait_cancels_without_request_cache_replacement_or_error(self):
+        folder = self.cache / "market"
+        folder.mkdir()
+        reservations = [time.time()] * 5
+        market._write(folder / "requests.json", reservations)
+        self.cancel_during_wait("Waiting for Massive · 0/8")
+        self.assertEqual(market._read(folder / "requests.json"), reservations)
+        self.assertFalse((folder / "snapshot.json").exists())
+
+    def test_cancel_behind_another_refresh_does_not_wait_for_its_lock(self):
+        with market._lock:
+            self.cancel_during_wait("Waiting for refresh")
+        self.key.assert_not_called()
+
+    def test_standalone_refresh_does_not_inherit_the_cancelled_job(self):
+        self.app.cancelled.set()
+        self.snapshot.side_effect = None
+        self.snapshot.return_value = dict(market.historical(), provider="Massive")
+        self.app._refresh()
+        self.snapshot.assert_called_once_with(self.cache / "market", refresh=True)
+        self.assertIsNone(self.app.job)
+        self.assertEqual(self.app.state()["issue"], "")
+        self.assertEqual(self.app.personal["provider"], "Massive")
+
+
 class Morning(Isolated):
     def enable(self, minute=420):
         self.app.post("/settings", {"enabled": True, "minute": minute, "edition": "replay"})

@@ -40,6 +40,18 @@ MORNING_ERRORS = {
     "stopped": INTERRUPTED,
 }
 PHASES = {"Directing shots", "Recording voice", "Building scenes", "Animating", "Finishing"}
+# The renderer starts at 7%. Keep the displayed count and the fraction tied
+# to completed holdings, including during a provider pause.
+PRICE_COUNT = len(market.SHARES)
+MARKET_STEPS = {
+    ("checking", 0): "Checking prices",
+    ("queued", 0): "Waiting for refresh",
+    ("headlines", PRICE_COUNT): "Checking headlines",
+    ("limited", PRICE_COUNT): "Waiting for Massive · news",
+    **{("prices", n): f"Checking price {n + 1} of {PRICE_COUNT}" for n in range(PRICE_COUNT)},
+    **{("limited", n): f"Waiting for Massive · {n}/{PRICE_COUNT}" for n in range(PRICE_COUNT)},
+}
+PHASES.update(MARKET_STEPS.values())
 # Do not forward exception text or provider bodies, even for a recognized error type.
 YOUTUBE_ERRORS = {
     "invalid_url": (400, "Paste a YouTube Short, watch link or youtu.be link."),
@@ -399,10 +411,14 @@ class Bridge:
 
     def _personal(self, refresh=False):
         try:
-            data = market.snapshot(self.cache / "market", refresh=refresh)
+            # A standalone refresh must never change or cancel a concurrent film.
+            callbacks = {} if refresh else {"progress": self._market_progress, "wait": self._market_wait}
+            data = market.snapshot(self.cache / "market", refresh=refresh, **callbacks)
             if not isinstance(data, dict) or data.get("provider") != "Massive":
                 raise market.MarketError(MARKET)
             _encode(data)  # A malformed refresh must leave the last usable edition intact.
+        except Cancelled:
+            raise
         except Exception:  # noqa: BLE001 — contain provider failures at the worker boundary
             with self.lock:
                 self.issue = MARKET
@@ -467,6 +483,16 @@ class Bridge:
             if phase in PHASES:
                 self.job["phase"] = phase
             self.job["progress"] = min(1.0, max(self.job["progress"], fraction))
+
+    def _market_progress(self, stage, completed):
+        if type(stage) is str and type(completed) is int:
+            phase = MARKET_STEPS.get((stage, completed))
+            if phase:
+                self._progress(phase, 0.02 + 0.04 * completed / PRICE_COUNT)
+
+    def _market_wait(self, seconds):
+        if self.cancelled.wait(seconds):
+            raise Cancelled()
 
     def _generate(self, prefs):
         error = RENDER

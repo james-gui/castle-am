@@ -123,13 +123,28 @@ def _write(path, value):
 
 
 @contextmanager
-def _exclusive(folder):
-    with _lock, (folder / "market.lock").open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+def _exclusive(folder, waiting=None):
+    # A generation job can be queued behind a manual refresh in this process
+    # or a CLI fetch in another. Let it cancel without interrupting the owner.
+    while not _lock.acquire(blocking=waiting is None):
+        waiting()
+    try:
+        with (folder / "market.lock").open("a") as handle:
+            flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if waiting else 0)
+            while True:
+                try:
+                    fcntl.flock(handle, flags)
+                    break
+                except BlockingIOError:
+                    if waiting is None:
+                        raise
+                    waiting()
+            yield
+    finally:
+        _lock.release()
 
 
-def _reserve(folder):
+def _reserve(folder, *, wait=None):
     """Keep a rolling five-request window shared across process restarts."""
     path = folder / "requests.json"
     while True:
@@ -140,7 +155,7 @@ def _reserve(folder):
         if len(recent) < 5:
             _write(path, recent + [now])
             return
-        time.sleep(max(0.1, recent[0] + 61 - now))
+        (wait or time.sleep)(max(0.1, recent[0] + 61 - now))
 
 
 def _request(key, endpoint, options):
@@ -211,17 +226,36 @@ def _valid_series(series, target):
         return False
 
 
-def _prices(folder, key, end):
+def _prepare(folder, stage, completed, progress, wait, *, cached=False):
+    # Only send a fixed event name and the number already checked. Never pass
+    # symbols, provider data, request details or a countdown to the job.
+    def checking():
+        if progress is not None:
+            progress(stage, completed)
+
+    def limited(seconds):
+        if progress is not None:
+            progress("limited", completed)
+        (wait or time.sleep)(seconds)
+        checking()
+
+    checking()
+    if not cached:
+        _reserve(folder, wait=limited)
+
+
+def _prices(folder, key, end, *, progress=None, wait=None):
     result = {}
     start = end - timedelta(days=372)
     for symbol in SHARES:
         path = folder / f"{symbol}.json"
         data = _read(path)
-        if (isinstance(data, dict) and data.get("forDate") == end.isoformat()
-                and _valid_series(data.get("history"), end)):
+        valid = (isinstance(data, dict) and data.get("forDate") == end.isoformat()
+                 and _valid_series(data.get("history"), end))
+        _prepare(folder, "prices", len(result), progress, wait, cached=valid)
+        if valid:
             result[symbol] = data["history"]
             continue
-        _reserve(folder)
         payload = _request(key, f"/v2/aggs/ticker/{symbol}/range/1/day/{start}/{end}",
                            {"adjusted": "true", "sort": "asc", "limit": 5000})
         history = _bars(payload, symbol, end)
@@ -427,16 +461,24 @@ def cached(cache_dir=DEFAULT_CACHE):
     return doc
 
 
-def snapshot(cache_dir=DEFAULT_CACHE, *, refresh=False):
+def snapshot(cache_dir=DEFAULT_CACHE, *, refresh=False, progress=None, wait=None):
     """Fetch a personal edition. A cold start can take over 61 s at five requests/minute.
 
     Call off the UI thread. Use cached() for immediate first paint. On an outage
     return a visibly dated, stale prior edition or raise MarketError if none exists.
     Historical demo playback is a separate explicit historical() call.
+    A job may supply progress(stage, completed) and an interruptible wait(seconds).
     """
+    def queued():
+        if progress is not None:
+            progress("queued", 0)
+        (wait or time.sleep)(0.25)
+
     try:
         folder = _storage(cache_dir)
-        with _exclusive(folder):
+        with _exclusive(folder, queued if progress or wait else None):
+            if progress is not None:
+                progress("checking", 0)
             now = datetime.now(UTC)
             target = _last_close(now)
             old = _validated_cache(folder)
@@ -445,10 +487,10 @@ def snapshot(cache_dir=DEFAULT_CACHE, *, refresh=False):
                 return old
             try:
                 key = _key()
-                series = _prices(folder, key, target)
+                series = _prices(folder, key, target, progress=progress, wait=wait)
                 errors = []
                 try:
-                    _reserve(folder)
+                    _prepare(folder, "headlines", len(series), progress, wait)
                     payload = _request(key, "/v2/reference/news",
                                        {"sort": "published_utc", "order": "desc", "limit": 500})
                     articles = _articles(payload, datetime.now(UTC))
