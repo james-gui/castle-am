@@ -138,7 +138,8 @@ enum Measure {
         private var previous: [UInt8]?
         private var motion = 0, warm = 0, cool = 0
         private var chromaPower = 0, colorSamples = 0
-        private var contours = 0, contrast = 0, grid = 0.0
+        private var contours = 0, lightContours = 0, nearBlack = 0
+        private var contrast = 0, grid = 0.0
         private var horizontal = 0, vertical = 0, detailSamples = 0
         private var colors = [Swatch](repeating: Swatch(), count: 512)
         private(set) var count = 0
@@ -211,12 +212,15 @@ enum Measure {
                     if dx > 38 && dx > 5 * dy { horizontal += 1 }
                     if dy > 38 && dy > 5 * dx { vertical += 1 }
                     detailSamples += 1
+                    if luma[p] < 48 { nearBlack += 1 }
                     let left = luma[p - 2], right = luma[p + 2]
                     let top = luma[p - width * 2], bottom = luma[p + width * 2]
                     // Ink often has dark strokes with a lighter fill on BOTH sides.
                     // A single jump at a lit face or a soft shadow contributes little.
                     let stroke = max(min(left, right), min(top, bottom)) - luma[p]
                     contours += max(0, stroke - 80)
+                    let highlight = luma[p] - min(max(left, right), max(top, bottom))
+                    lightContours += max(0, highlight - 80)
                     contrast += max(0, max(abs(left - right), abs(top - bottom)) - 20)
                 }
             }
@@ -251,7 +255,13 @@ enum Measure {
             let outline = min(0.28, 20 * Double(contours) / Double(max(contrast, 1)))
             let density = Double(horizontal + vertical) / Double(max(detailSamples, 1))
             let fineGrid = min(horizontal, vertical) * 4 < max(horizontal, vertical) ? 0 : (density - 0.10) * 4
-            let edges = min(1, max(outline, fineGrid, grid / Double(count)))
+            var edges = min(1, max(outline, fineGrid, grid / Double(count)))
+            // In a dark, muted title card, gaps between bright glyphs can look
+            // like ink after resizing. Weight those edges by lit area. Preserve
+            // dark strokes inside a light subject even on a black background.
+            if chroma < 35 && nearBlack * 2 > detailSamples && lightContours * 4 > contours {
+                edges *= 1 - Double(nearBlack) / Double(detailSamples)
+            }
             let dominant = colors.max { $0.weight < $1.weight }?.hex
             return ClipStats(change: change, warm: Double(warm) / total, cool: Double(cool) / total,
                              chroma: chroma, edges: edges, dominant: dominant, still: still)

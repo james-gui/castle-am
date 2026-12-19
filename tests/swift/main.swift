@@ -105,6 +105,25 @@ let drawing = try still(named: "drawing") { context in
     context.strokeEllipse(in: CGRect(x: 30, y: 30, width: 140, height: 140))
 }
 precondition(drawing.suggestedLook == .ink)
+let titleCard = try still(named: "titleCard") { context in
+    context.setFillColor(gray: 0.09, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+    context.setFillColor(gray: 0.94, alpha: 1)
+    for x in stride(from: 40, to: 160, by: 5) {
+        context.fill(CGRect(x: x, y: 90, width: 3, height: 20))
+    }
+}
+precondition(titleCard.suggestedLook == .editorial)
+let darkDrawing = try still(named: "darkDrawing") { context in
+    context.setFillColor(gray: 0.09, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+    context.setFillColor(gray: 0.94, alpha: 1)
+    context.fillEllipse(in: CGRect(x: 80, y: 80, width: 40, height: 40))
+    context.setStrokeColor(gray: 0, alpha: 1)
+    context.setLineWidth(2)
+    context.strokeEllipse(in: CGRect(x: 85, y: 85, width: 30, height: 30))
+}
+precondition(darkDrawing.suggestedLook == .ink)
 let blocks = try still(named: "blocks") { context in
     for y in 0..<20 {
         for x in 0..<20 {
@@ -147,8 +166,8 @@ for (name, expected) in [("morning", SharedLook.dimensional), ("noir", .ink),
     let base = URL(fileURLWithPath: "ios/Reels/\(name)", isDirectory: true)
     let movie = try await Measure.movieAsync(at: base.appendingPathComponent("film.mp4"))
     let cover = try Measure.image(at: base.appendingPathComponent("cover.jpg"))
-    precondition(movie.suggestedLook == expected, "Unexpected video estimate for \(name)")
-    precondition(cover.suggestedLook == expected, "Unexpected cover estimate for \(name)")
+    precondition(movie.suggestedLook == expected, "Unexpected video estimate for \(name) with \(movie)")
+    precondition(cover.suggestedLook == expected, "Unexpected cover estimate for \(name) with \(cover)")
 }
 
 let legacy = try JSONDecoder().decode(ClipStats.self, from: Data(#"{"warm":1,"cool":2,"chroma":3,"change":0}"#.utf8))
