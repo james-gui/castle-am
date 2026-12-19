@@ -308,10 +308,14 @@ final class Library: ObservableObject {
       } else {
         LocalStore.standard.removeObject(forKey: "morningJob")
       }
-      if firstConnection && !pendingSync && Self.read("options") as Options? == nil
-        && state.settings.enabled
+      // Adopt the Mac’s rendering choices once, even without a morning schedule.
+      // A local edit may already be visible before its save callback runs.
+      if firstConnection && !pendingSync && options == Options()
+        && Self.read("options") as Options? == nil
       {
         options = state.settings
+        // Keep this device’s reminder choice explicit across legacy migration.
+        LocalStore.standard.set(wantsReminder, forKey: "notifyForMorning")
         Self.save(options, "options")
       }
       firstConnection = false

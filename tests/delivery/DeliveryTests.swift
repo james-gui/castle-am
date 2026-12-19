@@ -176,6 +176,7 @@ func film(_ id: String) -> Episode {
     precondition(sample.directionLabel.contains("Astra unavailable"))
     await coldStart()
     await schedules()
+    await initialRenderingOptions()
     await editions()
     await cachedCloses()
     await priceCheck()
@@ -475,7 +476,62 @@ func film(_ id: String) -> Episode {
     let newDevice = Library()
     await newDevice.sync()
     precondition(newDevice.options == early && !newDevice.wantsReminder)
+    check(!Library().wantsReminder, "An imported Mac schedule must stay quiet on relaunch")
     print("Silent rendering, local opt-in, restart, migration and second-device defaults passed")
+  }
+  static func initialRenderingOptions() async {
+    Stub.reset()
+    let remote = Options(
+      edition: "replay", style: .preset(.ink), voice: "michael", music: false, length: "quick",
+      direct: true, enabled: false, minute: 480)
+    Stub.settings = remote
+    let clean = Library()
+    Stub.reject = true
+    await clean.sync()
+    check(!clean.connected && clean.options == Options(), "Wait for a successful first connection")
+    Stub.reject = false
+    clean.activate()
+    await until("initial reminder check") { Notifications.checkedPlan != nil }
+    clean.deactivate()
+    check(clean.options == remote && clean.renderOptions == remote,
+          "A Mac with scheduling off still supplies its complete rendering preferences")
+    check(!clean.wantsReminder && Notifications.checkedPlan == remote && !clean.pendingSync
+          && Stub.created.isEmpty && Stub.postCount == 0,
+          "Importing settings must not opt in to notifications, render, or write back")
+    Stub.settings = Options()
+    await clean.sync()
+    let restored = Library()
+    await restored.sync()
+    check(clean.options == remote && restored.options == remote,
+          "Keep imported choices across refresh and relaunch")
+
+    Stub.reset()
+    Stub.settings = remote
+    Library.save(Options(), "options")
+    let saved = Library()
+    await saved.sync()
+    check(saved.options == Options() && Stub.postCount == 0,
+          "Explicitly saved defaults take precedence over Mac settings")
+
+    for pending in [false, true] {
+      Stub.reset()
+      Stub.settings = remote
+      let reading = Gate()
+      Stub.reading = reading
+      let local = Library()
+      let fetch = Task { await local.sync() }
+      await until("settings read") { reading.entered }
+      let edit = Options(style: .preset(.pixel))
+      local.options = edit
+      if pending { local.saveOptions(immediate: true) }
+      reading.open()
+      await fetch.value
+      check(local.options == edit && !local.pendingSync && Stub.created.isEmpty,
+            "A first read cannot overwrite a local edit made while connecting")
+      check(Stub.settings == (pending ? edit : remote) && Stub.postCount == (pending ? 1 : 0),
+            "Only a pending local save should update the Mac")
+    }
+    print("First connection, disabled schedule and local render preferences passed")
   }
   static func editions() async {
     Stub.reset()
