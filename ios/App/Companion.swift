@@ -30,6 +30,11 @@ enum Companion {
       "Open Market data to import a brief from your Mac. Saved briefs play offline."
     static let previewNote =
       "Preview the built-in styles here. Make custom reels on Mac, then import your chosen brief."
+  #elseif CASTLE_PAIRED && targetEnvironment(simulator)
+    static let offline =
+      "Open Run Focus.command on your Mac to reconnect. Saved reels still play offline."
+    static let previewNote =
+      "To make a new reel, open Run Focus.command on your Mac."
   #elseif targetEnvironment(simulator)
     static let offline =
       "Open Run Castle.command on your Mac to reconnect. Saved reels still play offline."

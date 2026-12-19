@@ -1,3 +1,7 @@
 // For device builds change this value to an identifier registered to your team.
 CASTLE_ID = com.jamesgui.castleam
 CASTLE_GROUP = group.$(CASTLE_ID).inbox
+// The regular Focus build is self-contained. Run Focus.command opts in to
+// rendering on this Mac only when targeting Simulator.
+CASTLE_FOCUS_MODE = CASTLE_PHONE
+CASTLE_OMIT_CASTLE_PAIRED = PhoneEdition.swift PhoneFolder.swift PhoneStyle.swift

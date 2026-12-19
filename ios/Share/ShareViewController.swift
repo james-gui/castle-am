@@ -130,7 +130,7 @@ private final class ShareState: ObservableObject {
     @Published var saveError: String?
 
     func receive(_ link: String) {
-        #if CASTLE_SCREEN
+        #if CASTLE_SCREEN && CASTLE_PHONE
         mode = .manual
         #else
         mode = Reference.platform(link) == "YouTube" ? nil : .manual
@@ -308,7 +308,7 @@ private struct ShareCard: View {
         .background(ShareColor.panel, in: RoundedRectangle(cornerRadius: 18))
         .accessibilityElement(children: .combine)
 
-        #if CASTLE_SCREEN
+        #if CASTLE_SCREEN && CASTLE_PHONE
         Text("Choose a look").font(.headline)
         #else
         if youtube {

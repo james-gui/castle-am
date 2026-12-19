@@ -6,7 +6,17 @@ umask 077
 # Finder may start Terminal without the usual Homebrew, uv or fnm paths.
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/share/fnm/aliases/default/bin"
 export PYTHONDONTWRITEBYTECODE=1
-print 'Castle AM   ·   iPhone Simulator'
+preview=0
+edition=Castle
+title='Castle AM'
+for option in "$@"; do
+    case "$option" in
+        --preview) preview=1 ;;
+        --focus) edition=Focus; title='Castle AM   ·   Focus' ;;
+        *) print -u2 'Launch with --focus, --preview or both.'; exit 2 ;;
+    esac
+done
+print "$title   ·   iPhone Simulator"
 
 if ! xcrun --find simctl >/dev/null 2>&1; then
     export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -16,13 +26,13 @@ if ! xcrun --find simctl >/dev/null 2>&1; then
     }
 fi
 
-if [[ "${1:-}" == --preview ]]; then
-    exec /usr/bin/python3 -E -S -B -u -m tools.run_simulator --preview
+if (( preview )); then
+    exec /usr/bin/python3 -E -S -B -u -m tools.run_simulator "$@"
 fi
 
 setup_error() {
     print -u2 -- "$1"
-    print -u2 'See ios/RUN.md for setup, or open Preview Castle.command to watch the included films.'
+    print -u2 "See ios/RUN.md for setup, or open Preview $edition.command to watch the included films."
     exit 1
 }
 
@@ -61,4 +71,4 @@ fi
 uv pip install --python .venv/bin/python -r server/requirements.txt \
     || setup_error 'Couldn’t prepare the Python renderer. Check the error above.'
 
-exec .venv/bin/python -u -m tools.run_simulator
+exec .venv/bin/python -u -m tools.run_simulator "$@"

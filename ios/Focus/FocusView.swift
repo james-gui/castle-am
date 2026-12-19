@@ -1,3 +1,7 @@
+#if CASTLE_PAIRED && !targetEnvironment(simulator)
+#error("Mac pairing is available only in Simulator. Leave CASTLE_FOCUS_MODE at its default on iPhone.")
+#endif
+
 import FamilyControls
 import SafariServices
 import SwiftUI

@@ -29,15 +29,16 @@ def run(*args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
 
 
-def iphone():
+def iphone(*, focus=False):
     devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
     requested = os.getenv("CASTLE_DEVICE_ID", "").strip().upper()
+    minimum = (26, 5) if focus else (17,)
     choices = []
     for runtime, group in devices.items():
         if ".iOS-" not in runtime:
             continue
         version = tuple(map(int, re.findall(r"\d+", runtime.split(".iOS-")[-1])))
-        if version < (17,):
+        if version < minimum:
             continue
         for device in group:
             model = device.get("deviceTypeIdentifier") or device["name"]
@@ -48,12 +49,14 @@ def iphone():
             state = device["state"]
             if state not in ("Booted", "Booting", "Shutdown"):
                 continue
-            rank = (state == "Booted", state == "Booting", model.endswith("17e"), version)
+            demo = focus and device["name"] == "Castle Focus Demo"
+            rank = (demo, state == "Booted", state == "Booting", model.endswith("17e"), version)
             choices.append((rank, device))
     if not choices:
+        requirement = "iOS " + ".".join(map(str, minimum)) + " or later"
         if requested:
-            raise SystemExit("CASTLE_DEVICE_ID must identify an available iPhone running iOS 17 or later.")
-        raise SystemExit("Add an iPhone simulator with iOS 17 or later in Xcode and try again.")
+            raise SystemExit(f"CASTLE_DEVICE_ID must identify an available iPhone running {requirement}.")
+        raise SystemExit(f"Add an iPhone simulator with {requirement} in Xcode and try again.")
     return max(choices, key=lambda pair: pair[0])[1]
 
 
@@ -157,12 +160,20 @@ def prepare_narration():
         )
     except subprocess.CalledProcessError:
         raise SystemExit(
-            "Couldn’t download or verify the voice files. See server/AUDIO.md or open Preview Castle.command."
+            "Couldn’t download or verify the voice files. See server/AUDIO.md or use a Preview launcher."
         ) from None
 
 
-def install(phone):
+def install(phone, *, focus=False, preview=False):
     udid = phone["udid"]
+    scheme = "CastleFocus" if focus else "CastleAM"
+    settings = []
+    if focus:
+        # Preserve the app and each extension's own App Group entitlements.
+        # Preview uses the project's standalone phone configuration.
+        settings = ["AD_HOC_CODE_SIGNING_ALLOWED=YES", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"]
+        if not preview:
+            settings.append("CASTLE_FOCUS_MODE=CASTLE_PAIRED")
     print(f"Building Castle AM for {phone['name']}…")
     subprocess.run(
         [
@@ -171,19 +182,20 @@ def install(phone):
             "-project",
             "ios/CastleAM.xcodeproj",
             "-scheme",
-            "CastleAM",
+            scheme,
             "-configuration",
             "Debug",
             "-destination",
             f"platform=iOS Simulator,id={udid}",
             "-derivedDataPath",
             DERIVED,
+            *settings,
             "build",
         ],
         check=True,
     )
 
-    bundle = DERIVED / "Build/Products/Debug-iphonesimulator/CastleAM.app"
+    bundle = DERIVED / "Build/Products/Debug-iphonesimulator" / f"{scheme}.app"
     app_id = plistlib.loads((bundle / "Info.plist").read_bytes()).get("CFBundleIdentifier")
     if not isinstance(app_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", app_id):
         raise SystemExit("Castle AM has an invalid bundle identifier. Check ios/Config.xcconfig.")
@@ -200,28 +212,42 @@ def launch(udid, app_id):
     show_phone(udid)
 
 
-def main(*, preview=False):
-    phone = iphone()
+def safari_setup():
+    print("In Castle AM, tap the sunrise → Safari sites → Hacker News.")
+    print("For a demo now, choose All day and tap Start focus or Save changes.")
+    print("In iPhone Settings → Apps → Safari → Extensions, enable Castle AM and allow news.ycombinator.com.")
+    print("Open https://news.ycombinator.com in Safari and tap Watch brief. Finishing unlocks today’s sites.")
+
+
+def main(*, preview=False, focus=False):
+    phone = iphone(focus=focus)
     udid = phone["udid"]
     if not preview:
         prepare_narration()
-    app_id = install(phone)
+    app_id = install(phone, focus=focus, preview=preview)
     if preview:
         # Do not probe a local service, copy a token or undo an existing pairing.
         launch(udid, app_id)
-        print("Castle AM is open. Choose Reels → Replays to watch the four included films.")
+        if focus:
+            safari_setup()
+        else:
+            print("Castle AM is open. Choose Reels → Replays to watch the four included films.")
+            print("For Safari switching, open Preview Focus.command with iOS 26.5 or later.")
         return
     print("Pairing the iPhone with this Mac…")
     with companion() as child:
         pair(udid, app_id)
         launch(udid, app_id)
+        if focus:
+            safari_setup()
         if child is None:
             print("Castle AM is open. The existing Mac companion is still running.")
             return
         print("Castle AM is open. Keep this window open for new films and morning delivery.")
         print("Press Control-C here to stop the Mac companion.")
         if child.wait():
-            raise SystemExit("The Mac companion stopped. Run Castle.command to reconnect.")
+            name = "Run Focus.command" if focus else "Run Castle.command"
+            raise SystemExit(f"The Mac companion stopped. Open {name} to reconnect.")
 
 
 def stop(*_):
@@ -231,11 +257,12 @@ def stop(*_):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", action="store_true", help="Use the included reels without Mac setup")
+    parser.add_argument("--focus", action="store_true", help="Build Castle Focus for an iOS 26.5+ iPhone")
     args = parser.parse_args()
     signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
-        main(preview=args.preview)
+        main(preview=args.preview, focus=args.focus)
     except KeyboardInterrupt:
         print("\nCastle AM stopped.")
     except (OSError, subprocess.CalledProcessError, ValueError):
