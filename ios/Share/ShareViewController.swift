@@ -130,7 +130,11 @@ private final class ShareState: ObservableObject {
     @Published var saveError: String?
 
     func receive(_ link: String) {
+        #if CASTLE_SCREEN
+        mode = .manual
+        #else
         mode = Reference.platform(link) == "YouTube" ? nil : .manual
+        #endif
         content = .link(link)
     }
 
@@ -304,6 +308,9 @@ private struct ShareCard: View {
         .background(ShareColor.panel, in: RoundedRectangle(cornerRadius: 18))
         .accessibilityElement(children: .combine)
 
+        #if CASTLE_SCREEN
+        Text("Choose a look").font(.headline)
+        #else
         if youtube {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { choices }.fixedSize(horizontal: true, vertical: false)
@@ -316,6 +323,7 @@ private struct ShareCard: View {
         } else {
             Text("Choose a look").font(.headline)
         }
+        #endif
         if state.mode == .manual {
             lookGrid
             Text("Castle saves the bookmark and your chosen look without analyzing the video. Open Castle AM to use it.")

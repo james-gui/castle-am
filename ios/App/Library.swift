@@ -629,7 +629,7 @@ final class Library: ObservableObject {
       else { return }
       await beginVisit(MorningVisit(destination: .previous, pass: pass, inApp: true))
     } catch {
-      announce("Couldn’t resume. Try again in Settings → Morning redirect.")
+      announce("Couldn’t resume. Try again in Settings → " + MorningVisit.preferenceTitle + ".")
     }
   }
 

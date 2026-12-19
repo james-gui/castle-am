@@ -88,7 +88,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 13) {
           Heading("Preferences")
           VStack(spacing: 0) {
-            row("Morning redirect", "sunrise", redirectStatus) { redirect = true }
+            row(MorningVisit.preferenceTitle, "sunrise", redirectStatus) { redirect = true }
             Hairline()
             row(
               "Morning brief", "bell",
@@ -354,16 +354,20 @@ struct MorningSheet: View {
             redirect = true
           } label: {
             HStack {
-              Label("Morning redirect", systemImage: "sunrise")
+              Label(MorningVisit.preferenceTitle, systemImage: "sunrise")
               Spacer()
               Image(systemName: "chevron.right").font(.footnote)
             }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
           }.buttonStyle(SoftPress()).sheet(isPresented: $redirect) {
             MorningRedirectSettings().castleSheet()
           }
+          #if CASTLE_SCREEN
+          SmallNote("Pause selected apps or Safari sites until you finish your morning reel.")
+          #else
           SmallNote(
             "Start your first scroll with a reel. Switch away early and it resumes on your next selected app open. Requires Shortcuts."
           )
+          #endif
         }.padding(.horizontal, 20).padding(.vertical, 12)
       }
     }.onAppear {

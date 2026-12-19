@@ -637,9 +637,615 @@
 			productReference = CD0000000000000000000001;
 			productType = "com.apple.product-type.application";
 		};
+		CF0000000000000000000010 /* FocusLedger.swift */ = { isa = PBXFileReference; path = "FocusLedger.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000011 /* ScreenRules.swift */ = { isa = PBXFileReference; path = "ScreenRules.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000012 /* FocusView.swift */ = { isa = PBXFileReference; path = "FocusView.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000013 /* Schedule/CastleMonitor.swift */ = { isa = PBXFileReference; path = "Schedule/CastleMonitor.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000014 /* Shield/CastleShield.swift */ = { isa = PBXFileReference; path = "Shield/CastleShield.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000015 /* Action/CastleShieldAction.swift */ = { isa = PBXFileReference; path = "Action/CastleShieldAction.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000016 /* SafariHandler.swift */ = { isa = PBXFileReference; path = "SafariHandler.swift"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.swift"; };
+		CF0000000000000000000017 /* Safari/manifest.json */ = { isa = PBXFileReference; path = "Safari/manifest.json"; sourceTree = "<group>"; lastKnownFileType = "text.json"; };
+		CF0000000000000000000018 /* Safari/gate.js */ = { isa = PBXFileReference; path = "Safari/gate.js"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.javascript"; };
+		CF0000000000000000000019 /* Safari/background.js */ = { isa = PBXFileReference; path = "Safari/background.js"; sourceTree = "<group>"; lastKnownFileType = "sourcecode.javascript"; };
+		CF000000000000000000001A /* App.plist */ = { isa = PBXFileReference; path = "App.plist"; sourceTree = "<group>"; lastKnownFileType = "text.plist.xml"; };
+		CF000000000000000000001B /* Focus.entitlements */ = { isa = PBXFileReference; path = "Focus.entitlements"; sourceTree = "<group>"; lastKnownFileType = "text.plist.entitlements"; };
+		CF000000000000000000001C /* Monitor.plist */ = { isa = PBXFileReference; path = "Monitor.plist"; sourceTree = "<group>"; lastKnownFileType = "text.plist.xml"; };
+		CF000000000000000000001D /* Shield.plist */ = { isa = PBXFileReference; path = "Shield.plist"; sourceTree = "<group>"; lastKnownFileType = "text.plist.xml"; };
+		CF000000000000000000001E /* Action.plist */ = { isa = PBXFileReference; path = "Action.plist"; sourceTree = "<group>"; lastKnownFileType = "text.plist.xml"; };
+		CF000000000000000000001F /* Safari.plist */ = { isa = PBXFileReference; path = "Safari.plist"; sourceTree = "<group>"; lastKnownFileType = "text.plist.xml"; };
+		CF0000000000000000000020 /* Focus */ = {
+			isa = PBXGroup;
+			children = (
+				CF0000000000000000000010 /* FocusLedger.swift */,
+				CF0000000000000000000011 /* ScreenRules.swift */,
+				CF0000000000000000000012 /* FocusView.swift */,
+				CF0000000000000000000013 /* Schedule/CastleMonitor.swift */,
+				CF0000000000000000000014 /* Shield/CastleShield.swift */,
+				CF0000000000000000000015 /* Action/CastleShieldAction.swift */,
+				CF0000000000000000000016 /* SafariHandler.swift */,
+				CF0000000000000000000017 /* Safari/manifest.json */,
+				CF0000000000000000000018 /* Safari/gate.js */,
+				CF0000000000000000000019 /* Safari/background.js */,
+				CF000000000000000000001A /* App.plist */,
+				CF000000000000000000001B /* Focus.entitlements */,
+				CF000000000000000000001C /* Monitor.plist */,
+				CF000000000000000000001D /* Shield.plist */,
+				CF000000000000000000001E /* Action.plist */,
+				CF000000000000000000001F /* Safari.plist */,
+			);
+			path = Focus;
+			sourceTree = "<group>";
+		};
+		CF0000000000000000000021 /* CastleFocus */ = { isa = PBXFileReference; explicitFileType = "wrapper.application"; includeInIndex = 0; path = "CastleFocus.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000022 /* CastleFocusShare */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CastleFocusShare.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000023 /* CastleMonitor */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CastleMonitor.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000024 /* CastleShield */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CastleShield.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000025 /* CastleShieldAction */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CastleShieldAction.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000026 /* CastleSafari */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "CastleSafari.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF0000000000000000000027 /* CastleFocusShare */ = { isa = PBXContainerItemProxy; containerPortal = CA0000000000000000000013; proxyType = 1; remoteGlobalIDString = CF0000000000000000000002; remoteInfo = CastleFocusShare; };
+		CF0000000000000000000028 /* CastleFocusShare */ = { isa = PBXTargetDependency; target = CF0000000000000000000002; targetProxy = CF0000000000000000000027; };
+		CF0000000000000000000029 /* CastleFocusShare.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000022; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		CF000000000000000000002A /* CastleMonitor */ = { isa = PBXContainerItemProxy; containerPortal = CA0000000000000000000013; proxyType = 1; remoteGlobalIDString = CF0000000000000000000003; remoteInfo = CastleMonitor; };
+		CF000000000000000000002B /* CastleMonitor */ = { isa = PBXTargetDependency; target = CF0000000000000000000003; targetProxy = CF000000000000000000002A; };
+		CF000000000000000000002C /* CastleMonitor.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000023; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		CF000000000000000000002D /* CastleShield */ = { isa = PBXContainerItemProxy; containerPortal = CA0000000000000000000013; proxyType = 1; remoteGlobalIDString = CF0000000000000000000004; remoteInfo = CastleShield; };
+		CF000000000000000000002E /* CastleShield */ = { isa = PBXTargetDependency; target = CF0000000000000000000004; targetProxy = CF000000000000000000002D; };
+		CF000000000000000000002F /* CastleShield.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000024; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		CF0000000000000000000030 /* CastleShieldAction */ = { isa = PBXContainerItemProxy; containerPortal = CA0000000000000000000013; proxyType = 1; remoteGlobalIDString = CF0000000000000000000005; remoteInfo = CastleShieldAction; };
+		CF0000000000000000000031 /* CastleShieldAction */ = { isa = PBXTargetDependency; target = CF0000000000000000000005; targetProxy = CF0000000000000000000030; };
+		CF0000000000000000000032 /* CastleShieldAction.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000025; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		CF0000000000000000000033 /* CastleSafari */ = { isa = PBXContainerItemProxy; containerPortal = CA0000000000000000000013; proxyType = 1; remoteGlobalIDString = CF0000000000000000000006; remoteInfo = CastleSafari; };
+		CF0000000000000000000034 /* CastleSafari */ = { isa = PBXTargetDependency; target = CF0000000000000000000006; targetProxy = CF0000000000000000000033; };
+		CF0000000000000000000035 /* CastleSafari.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000026; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		CF0000000000000000000036 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000029 /* CastleFocusShare.appex in Embed App Extensions */,
+				CF000000000000000000002C /* CastleMonitor.appex in Embed App Extensions */,
+				CF000000000000000000002F /* CastleShield.appex in Embed App Extensions */,
+				CF0000000000000000000032 /* CastleShieldAction.appex in Embed App Extensions */,
+				CF0000000000000000000035 /* CastleSafari.appex in Embed App Extensions */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+		};
+		CF0000000000000000000037 /* Shared/Inbox.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000004; };
+		CF0000000000000000000038 /* App/CastleAM.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000003; };
+		CF0000000000000000000039 /* App/AddReference.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000001; };
+		CF000000000000000000003A /* App/Charts.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000002; };
+		CF000000000000000000003B /* App/Companion.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000003; };
+		CF000000000000000000003C /* App/Comparison.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000004; };
+		CF000000000000000000003D /* App/Design.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000005; };
+		CF000000000000000000003E /* App/Library.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000006; };
+		CF000000000000000000003F /* App/Models.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000007; };
+		CF0000000000000000000040 /* App/Player.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000008; };
+		CF0000000000000000000041 /* App/Portfolio.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000009; };
+		CF0000000000000000000042 /* App/Reels.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB000000000000000000000A; };
+		CF0000000000000000000043 /* App/Settings.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB000000000000000000000B; };
+		CF0000000000000000000044 /* App/Studio.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB000000000000000000000C; };
+		CF0000000000000000000045 /* App/MorningGate.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000013; };
+		CF0000000000000000000046 /* App/MorningVisit.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000014; };
+		CF0000000000000000000047 /* App/MorningPlayer.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000017; };
+		CF0000000000000000000048 /* App/PhoneEdition.swift in Sources */ = { isa = PBXBuildFile; fileRef = CD0000000000000000000009; };
+		CF0000000000000000000049 /* App/PhoneFolder.swift in Sources */ = { isa = PBXBuildFile; fileRef = CD000000000000000000000B; };
+		CF000000000000000000004A /* App/PhoneStyle.swift in Sources */ = { isa = PBXBuildFile; fileRef = CD000000000000000000000C; };
+		CF000000000000000000004B /* Share/Measure.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000006; };
+		CF000000000000000000004C /* Focus/FocusLedger.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000010; };
+		CF000000000000000000004D /* Focus/ScreenRules.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000011; };
+		CF000000000000000000004E /* Focus/FocusView.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000012; };
+		CF000000000000000000004F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000037 /* Shared/Inbox.swift in Sources */,
+				CF0000000000000000000038 /* App/CastleAM.swift in Sources */,
+				CF0000000000000000000039 /* App/AddReference.swift in Sources */,
+				CF000000000000000000003A /* App/Charts.swift in Sources */,
+				CF000000000000000000003B /* App/Companion.swift in Sources */,
+				CF000000000000000000003C /* App/Comparison.swift in Sources */,
+				CF000000000000000000003D /* App/Design.swift in Sources */,
+				CF000000000000000000003E /* App/Library.swift in Sources */,
+				CF000000000000000000003F /* App/Models.swift in Sources */,
+				CF0000000000000000000040 /* App/Player.swift in Sources */,
+				CF0000000000000000000041 /* App/Portfolio.swift in Sources */,
+				CF0000000000000000000042 /* App/Reels.swift in Sources */,
+				CF0000000000000000000043 /* App/Settings.swift in Sources */,
+				CF0000000000000000000044 /* App/Studio.swift in Sources */,
+				CF0000000000000000000045 /* App/MorningGate.swift in Sources */,
+				CF0000000000000000000046 /* App/MorningVisit.swift in Sources */,
+				CF0000000000000000000047 /* App/MorningPlayer.swift in Sources */,
+				CF0000000000000000000048 /* App/PhoneEdition.swift in Sources */,
+				CF0000000000000000000049 /* App/PhoneFolder.swift in Sources */,
+				CF000000000000000000004A /* App/PhoneStyle.swift in Sources */,
+				CF000000000000000000004B /* Share/Measure.swift in Sources */,
+				CF000000000000000000004C /* Focus/FocusLedger.swift in Sources */,
+				CF000000000000000000004D /* Focus/ScreenRules.swift in Sources */,
+				CF000000000000000000004E /* Focus/FocusView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000050 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000051 /* Assets.xcassets in Resources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000007; };
+		CF0000000000000000000052 /* Reels in Resources */ = { isa = PBXBuildFile; fileRef = CB000000000000000000000E; };
+		CF0000000000000000000053 /* VoiceSamples in Resources */ = { isa = PBXBuildFile; fileRef = CB000000000000000000000F; };
+		CF0000000000000000000054 /* ../server/replay.json in Resources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000010; };
+		CF0000000000000000000055 /* ../server/replay.LICENSE in Resources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000011; };
+		CF0000000000000000000056 /* ../server/exchange-closures.json in Resources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000012; };
+		CF0000000000000000000057 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000051 /* Assets.xcassets in Resources */,
+				CF0000000000000000000052 /* Reels in Resources */,
+				CF0000000000000000000053 /* VoiceSamples in Resources */,
+				CF0000000000000000000054 /* ../server/replay.json in Resources */,
+				CF0000000000000000000055 /* ../server/replay.LICENSE in Resources */,
+				CF0000000000000000000056 /* ../server/exchange-closures.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000058 /* CastleFocus Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/App.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000059 /* CastleFocus Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/App.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF000000000000000000005A /* CastleFocus */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000058, CF0000000000000000000059);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000001 /* CastleFocus */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF000000000000000000005A;
+			buildPhases = (
+				CF000000000000000000004F /* Sources */,
+				CF0000000000000000000050 /* Frameworks */,
+				CF0000000000000000000057 /* Resources */,
+				CF0000000000000000000036 /* Embed App Extensions */,
+			);
+			buildRules = ();
+			dependencies = (
+				CF0000000000000000000028 /* CastleFocusShare */,
+				CF000000000000000000002B /* CastleMonitor */,
+				CF000000000000000000002E /* CastleShield */,
+				CF0000000000000000000031 /* CastleShieldAction */,
+				CF0000000000000000000034 /* CastleSafari */,
+			);
+			name = CastleFocus;
+			productName = CastleFocus;
+			productReference = CF0000000000000000000021;
+			productType = "com.apple.product-type.application";
+		};
+		CF000000000000000000005B /* Shared/Inbox.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000004; };
+		CF000000000000000000005C /* Share/ShareViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000005; };
+		CF000000000000000000005D /* Share/Measure.swift in Sources */ = { isa = PBXBuildFile; fileRef = CA0000000000000000000006; };
+		CF000000000000000000005E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF000000000000000000005B /* Shared/Inbox.swift in Sources */,
+				CF000000000000000000005C /* Share/ShareViewController.swift in Sources */,
+				CF000000000000000000005D /* Share/Measure.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000005F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000060 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000061 /* CastleFocusShare Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				INFOPLIST_FILE = "Share/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000062 /* CastleFocusShare Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				INFOPLIST_FILE = "Share/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF0000000000000000000063 /* CastleFocusShare */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000061, CF0000000000000000000062);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000002 /* CastleFocusShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000063;
+			buildPhases = (CF000000000000000000005E, CF000000000000000000005F, CF0000000000000000000060);
+			buildRules = ();
+			dependencies = ();
+			name = CastleFocusShare;
+			productName = CastleFocusShare;
+			productReference = CF0000000000000000000022;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000064 /* App/MorningGate.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000013; };
+		CF0000000000000000000065 /* Focus/FocusLedger.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000010; };
+		CF0000000000000000000066 /* Focus/Schedule/CastleMonitor.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000013; };
+		CF0000000000000000000067 /* Focus/ScreenRules.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000011; };
+		CF0000000000000000000068 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000064 /* App/MorningGate.swift in Sources */,
+				CF0000000000000000000065 /* Focus/FocusLedger.swift in Sources */,
+				CF0000000000000000000066 /* Focus/Schedule/CastleMonitor.swift in Sources */,
+				CF0000000000000000000067 /* Focus/ScreenRules.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000069 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000006A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000006B /* CastleMonitor Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Monitor.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.monitor";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF000000000000000000006C /* CastleMonitor Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Monitor.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.monitor";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF000000000000000000006D /* CastleMonitor */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF000000000000000000006B, CF000000000000000000006C);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000003 /* CastleMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF000000000000000000006D;
+			buildPhases = (CF0000000000000000000068, CF0000000000000000000069, CF000000000000000000006A);
+			buildRules = ();
+			dependencies = ();
+			name = CastleMonitor;
+			productName = CastleMonitor;
+			productReference = CF0000000000000000000023;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF000000000000000000006E /* App/MorningGate.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000013; };
+		CF000000000000000000006F /* Focus/FocusLedger.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000010; };
+		CF0000000000000000000070 /* Focus/Shield/CastleShield.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000014; };
+		CF0000000000000000000071 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF000000000000000000006E /* App/MorningGate.swift in Sources */,
+				CF000000000000000000006F /* Focus/FocusLedger.swift in Sources */,
+				CF0000000000000000000070 /* Focus/Shield/CastleShield.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000072 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000073 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000074 /* CastleShield Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Shield.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.shield";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF0000000000000000000075 /* CastleShield Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Shield.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.shield";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF0000000000000000000076 /* CastleShield */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF0000000000000000000074, CF0000000000000000000075);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000004 /* CastleShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000076;
+			buildPhases = (CF0000000000000000000071, CF0000000000000000000072, CF0000000000000000000073);
+			buildRules = ();
+			dependencies = ();
+			name = CastleShield;
+			productName = CastleShield;
+			productReference = CF0000000000000000000024;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000077 /* App/MorningGate.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000013; };
+		CF0000000000000000000078 /* Focus/FocusLedger.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000010; };
+		CF0000000000000000000079 /* Focus/Action/CastleShieldAction.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000015; };
+		CF000000000000000000007A /* Focus/ScreenRules.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000011; };
+		CF000000000000000000007B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000077 /* App/MorningGate.swift in Sources */,
+				CF0000000000000000000078 /* Focus/FocusLedger.swift in Sources */,
+				CF0000000000000000000079 /* Focus/Action/CastleShieldAction.swift in Sources */,
+				CF000000000000000000007A /* Focus/ScreenRules.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000007C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000007D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000007E /* CastleShieldAction Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Action.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.action";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF000000000000000000007F /* CastleShieldAction Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Focus/Focus.entitlements";
+				INFOPLIST_FILE = "Focus/Action.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.action";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF0000000000000000000080 /* CastleShieldAction */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF000000000000000000007E, CF000000000000000000007F);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000005 /* CastleShieldAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF0000000000000000000080;
+			buildPhases = (CF000000000000000000007B, CF000000000000000000007C, CF000000000000000000007D);
+			buildRules = ();
+			dependencies = ();
+			name = CastleShieldAction;
+			productName = CastleShieldAction;
+			productReference = CF0000000000000000000025;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CF0000000000000000000081 /* App/MorningGate.swift in Sources */ = { isa = PBXBuildFile; fileRef = CB0000000000000000000013; };
+		CF0000000000000000000082 /* Focus/FocusLedger.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000010; };
+		CF0000000000000000000083 /* Focus/SafariHandler.swift in Sources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000016; };
+		CF0000000000000000000084 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000081 /* App/MorningGate.swift in Sources */,
+				CF0000000000000000000082 /* Focus/FocusLedger.swift in Sources */,
+				CF0000000000000000000083 /* Focus/SafariHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000085 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF0000000000000000000086 /* Focus/Safari/manifest.json in Resources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000017; };
+		CF0000000000000000000087 /* Focus/Safari/gate.js in Resources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000018; };
+		CF0000000000000000000088 /* Focus/Safari/background.js in Resources */ = { isa = PBXBuildFile; fileRef = CF0000000000000000000019; };
+		CF0000000000000000000089 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CF0000000000000000000086 /* Focus/Safari/manifest.json in Resources */,
+				CF0000000000000000000087 /* Focus/Safari/gate.js in Resources */,
+				CF0000000000000000000088 /* Focus/Safari/background.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF000000000000000000008A /* CastleSafari Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				INFOPLIST_FILE = "Focus/Safari.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.safari";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Debug;
+		};
+		CF000000000000000000008B /* CastleSafari Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CA0000000000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CASTLE_GROUP = "group.$(CASTLE_ID).focus";
+				CODE_SIGN_ENTITLEMENTS = "Inbox.entitlements";
+				INFOPLIST_FILE = "Focus/Safari.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "26.5";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CASTLE_ID).focus.safari";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CASTLE_SCREEN CASTLE_PHONE";
+			};
+			name = Release;
+		};
+		CF000000000000000000008C /* CastleSafari */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (CF000000000000000000008A, CF000000000000000000008B);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CF0000000000000000000006 /* CastleSafari */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF000000000000000000008C;
+			buildPhases = (CF0000000000000000000084, CF0000000000000000000085, CF0000000000000000000089);
+			buildRules = ();
+			dependencies = ();
+			name = CastleSafari;
+			productName = CastleSafari;
+			productReference = CF0000000000000000000026;
+			productType = "com.apple.product-type.app-extension";
+		};
 		CA0000000000000000000027 = {
 			isa = PBXGroup;
-			children = (CA000000000000000000000B, CA0000000000000000000017, CD0000000000000000000001);
+			children = (CA000000000000000000000B, CA0000000000000000000017, CD0000000000000000000001, CF0000000000000000000021, CF0000000000000000000022, CF0000000000000000000023, CF0000000000000000000024, CF0000000000000000000025, CF0000000000000000000026);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -689,7 +1295,7 @@
 		};
 		CA000000000000000000002B = {
 			isa = PBXGroup;
-			children = (CB0000000000000000000001, CB0000000000000000000002, CB0000000000000000000003, CB0000000000000000000004, CB0000000000000000000005, CB0000000000000000000006, CB0000000000000000000007, CB0000000000000000000008, CB0000000000000000000009, CB000000000000000000000A, CB000000000000000000000B, CB000000000000000000000C, CB0000000000000000000013, CB0000000000000000000014, CB0000000000000000000015, CB0000000000000000000016, CB0000000000000000000017, CB000000000000000000000E, CB000000000000000000000F, CB0000000000000000000010, CB0000000000000000000011, CB0000000000000000000012, CA0000000000000000000001, CA0000000000000000000002, CA0000000000000000000003, CA0000000000000000000004, CA0000000000000000000005, CA0000000000000000000006, CA0000000000000000000007, CA0000000000000000000008, CA0000000000000000000009, CA000000000000000000000A, CD0000000000000000000009, CD000000000000000000000B, CD000000000000000000000C, CD000000000000000000000A, CA0000000000000000000027);
+			children = (CB0000000000000000000001, CB0000000000000000000002, CB0000000000000000000003, CB0000000000000000000004, CB0000000000000000000005, CB0000000000000000000006, CB0000000000000000000007, CB0000000000000000000008, CB0000000000000000000009, CB000000000000000000000A, CB000000000000000000000B, CB000000000000000000000C, CB0000000000000000000013, CB0000000000000000000014, CB0000000000000000000015, CB0000000000000000000016, CB0000000000000000000017, CB000000000000000000000E, CB000000000000000000000F, CB0000000000000000000010, CB0000000000000000000011, CB0000000000000000000012, CA0000000000000000000001, CA0000000000000000000002, CA0000000000000000000003, CA0000000000000000000004, CA0000000000000000000005, CA0000000000000000000006, CA0000000000000000000007, CA0000000000000000000008, CA0000000000000000000009, CA000000000000000000000A, CD0000000000000000000009, CD000000000000000000000B, CD000000000000000000000C, CD000000000000000000000A, CA0000000000000000000027, CF0000000000000000000020);
 			sourceTree = "<group>";
 		};
 		CA0000000000000000000013 = {
@@ -707,7 +1313,7 @@
 			productRefGroup = CA0000000000000000000027;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (CA000000000000000000001D, CA0000000000000000000014, CD0000000000000000000008);
+			targets = (CA000000000000000000001D, CA0000000000000000000014, CD0000000000000000000008, CF0000000000000000000001, CF0000000000000000000002, CF0000000000000000000003, CF0000000000000000000004, CF0000000000000000000005, CF0000000000000000000006);
 		};
 	};
 	rootObject = CA0000000000000000000013;

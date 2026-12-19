@@ -265,6 +265,9 @@ struct MorningPlayback: View {
     } else if let pass = visit.pass, visit.day == DeliveryRequest.localDay(),
       (try? MorningGate.device.finish(pass)) == true
     {
+      #if CASTLE_SCREEN
+      try? ScreenRules.sync()
+      #endif
       library.clearInterruptedFilm()
       library.watched(film, 0)
       outcome = .watched
@@ -283,6 +286,9 @@ struct MorningPlayback: View {
       outcome = .unsaved
       return false
     }
+    #if CASTLE_SCREEN
+    try? ScreenRules.sync()
+    #endif
     return true
   }
 
@@ -318,6 +324,11 @@ private struct MorningLeave: View {
   let keepWatching: () -> Void
   let finishLater: () -> Void
   let skip: () -> Void
+  #if CASTLE_SCREEN
+  private let pauseNote = "Your selected apps and sites stay paused until you finish the reel or your focus window ends."
+  #else
+  private let pauseNote = "Opening any app on your list during your morning window will bring you back to this reel."
+  #endif
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
@@ -327,10 +338,8 @@ private struct MorningLeave: View {
         .foregroundStyle(Color.mintGreen).accessibilityHidden(true)
       Text(allowSkip ? "Pause for today?" : "Finish later?")
         .font(.largeTitle.weight(.semibold)).tracking(-1)
-      Text(
-        "Opening any app on your list during your morning window will bring you back to this reel."
-      )
-      .foregroundStyle(Color.labelSoft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+      Text(pauseNote)
+        .foregroundStyle(Color.labelSoft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
       if allowSkip {
         Text("Skip today to turn off the redirect until tomorrow.")
           .font(.subheadline).foregroundStyle(Color.hint).lineSpacing(3)
@@ -413,7 +422,7 @@ private enum MorningOutcome {
     case .preview: "Your daily redirect is unchanged."
     case .watched, .skipped: "Your apps will open as usual for the rest of today."
     case .unsaved:
-      "Castle couldn’t confirm today’s status. Check Morning redirect in Settings before switching apps."
+      "Castle couldn’t confirm today’s status. Check " + MorningVisit.preferenceTitle + " in Settings before switching apps."
     }
   }
 }
@@ -499,8 +508,8 @@ private struct MorningFinish: View {
     }
   }
 
-  /// Use the installed app's universal link or a fixed URL scheme. No arbitrary
-  /// URL, web or store fallback, portfolio data, or access to the user's feed.
+  /// Only a site handoff can return to a fixed web origin. Installed app
+  /// choices use universal links or schemes and never fall back to a web feed.
   private func open() {
     guard canReturn, !trying, phase == .active, library.visit?.id == visit.id else { return }
     interrupted = true
@@ -511,7 +520,7 @@ private struct MorningFinish: View {
       for url in visit.destination.routes {
         guard phase == .active, library.visit?.id == visit.id else { return }
         let options: [UIApplication.OpenExternalURLOptionsKey: Any] =
-          url.scheme == "https" ? [.universalLinksOnly: true] : [:]
+          url.scheme == "https" && !visit.destination.isSite ? [.universalLinksOnly: true] : [:]
         if await UIApplication.shared.open(url, options: options) {
           library.endVisit(visit.id)
           return

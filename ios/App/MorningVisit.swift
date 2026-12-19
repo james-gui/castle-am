@@ -1,17 +1,49 @@
 import Foundation
 
 extension MorningGate {
+  #if CASTLE_SCREEN
+  static let device = FocusLedger.shared?.gate ?? MorningGate(
+    directory: URL.applicationSupportDirectory.appending(path: "Morning"))
+  #else
   // Both App Intents run in Castle's own target. No extension, account or network
   // is required for deciding whether to leave the user in the app they opened.
   static let device = MorningGate(
     directory: URL.applicationSupportDirectory.appending(
       path: "Morning", directoryHint: .isDirectory))
+  #endif
 }
 
 /// Shortcuts can pass the name from Get Current App. Discard everything except a
 /// recognized app identifier. Never turn an input string into an executable URL.
 enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
   case previous, instagram, tiktok, youtube, reddit, twitter, shortcuts, maps
+  #if CASTLE_SCREEN
+  case webInstagram, webYouTube, webTikTok, webReddit, webNews
+  static let selectable: [Self] = [.previous, .instagram, .tiktok, .youtube, .reddit, .twitter, .maps]
+  init(site: FocusSite) {
+    switch site {
+    case .instagram: self = .webInstagram
+    case .youtube: self = .webYouTube
+    case .tiktok: self = .webTikTok
+    case .reddit: self = .webReddit
+    case .hackerNews: self = .webNews
+    }
+  }
+
+  private var site: FocusSite? {
+    switch self {
+    case .webInstagram: .instagram
+    case .webYouTube: .youtube
+    case .webTikTok: .tiktok
+    case .webReddit: .reddit
+    case .webNews: .hackerNews
+    default: nil
+    }
+  }
+  var isSite: Bool { site != nil }
+  #else
+  var isSite: Bool { false }
+  #endif
   var id: String { rawValue }
   var label: String {
     switch self {
@@ -23,6 +55,9 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
     case .twitter: "X"
     case .shortcuts: "Shortcuts"
     case .maps: "Maps"
+    #if CASTLE_SCREEN
+    case .webInstagram, .webYouTube, .webTikTok, .webReddit, .webNews: site?.name ?? "Browser"
+    #endif
     }
   }
   static func resolve(_ name: String?, fallback: Self = .previous) -> Self {
@@ -52,12 +87,29 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
     case .twitter: values = ["https://x.com/", "twitter://"]
     case .shortcuts: values = ["shortcuts://"]
     case .maps: values = ["maps://"]
+    #if CASTLE_SCREEN
+    case .webInstagram, .webYouTube, .webTikTok, .webReddit, .webNews:
+      values = site.map { ["https://" + $0.host + "/"] } ?? []
+    #endif
     }
     return values.compactMap { URL(string: $0) }
   }
 }
 
 struct MorningVisit: Identifiable, Equatable, Sendable {
+  #if CASTLE_SCREEN
+  static let preferenceTitle = "Morning focus"
+
+  init(entry: FocusLedger.Entry) {
+    let saved = UserDefaults.standard.string(forKey: Self.returnKey).flatMap(ReturnApp.init(rawValue:))
+    let selected = saved.flatMap { ReturnApp.selectable.contains($0) ? $0 : nil } ?? .previous
+    let automatic = UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true
+    self.init(destination: entry.site.map(ReturnApp.init(site:)) ?? selected,
+              autoReturn: automatic, pass: entry.pass)
+  }
+  #else
+  static let preferenceTitle = "Morning redirect"
+  #endif
   static let returnKey = "morningReturnApp"
   static let autoKey = "morningAutoReturn"
   static let allowSkipKey = "morningAllowsSkip"

@@ -157,7 +157,7 @@ struct Portfolio: View {
           }.buttonStyle(SoftPress())
             .accessibilityLabel("Market data, " + editionLabel + ", " + dateLabel(book.asOf))
           RoundAction(
-            "Morning redirect", redirectOn ? "sunrise.fill" : "sunrise",
+            MorningVisit.preferenceTitle, redirectOn ? "sunrise.fill" : "sunrise",
             selected: redirectOn, size: 34
           ) { redirect = true }
           .accessibilityValue(redirectOn ? "On" : "Off")

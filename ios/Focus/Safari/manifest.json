@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Castle AM",
+  "description": "On sites you allow, pause for your morning portfolio brief. Castle checks the site name on this device.",
+  "version": "1.0",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://news.ycombinator.com/*",
+        "https://instagram.com/*",
+        "https://www.instagram.com/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://www.tiktok.com/*",
+        "https://www.reddit.com/*"
+      ],
+      "js": ["gate.js"],
+      "all_frames": false,
+      "run_at": "document_start"
+    }
+  ]
+}

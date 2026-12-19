@@ -1,4 +1,8 @@
+#if CASTLE_SCREEN
+import ManagedSettings
+#else
 import AppIntents
+#endif
 import SwiftUI
 
 @main
@@ -52,6 +56,12 @@ struct CastleHome: View {
         if state == .active && !active {
           active = true
           library.activate()
+          #if CASTLE_SCREEN
+          ScreenRules.foreground()
+          if let entry = try? FocusLedger.shared?.take() {
+            CastleLaunch.shared.pending = .morning(MorningVisit(entry: entry))
+          }
+          #endif
         } else if state != .active {
           active = false
           library.deactivate()
@@ -66,12 +76,29 @@ struct CastleHome: View {
           library.playback = nil
         }
       }
+      #if CASTLE_SCREEN
+      .onReceive(NotificationCenter.default.publisher(for: ManagedSettingsStore.TokenExpiryMessage.name)) { _ in
+        try? ScreenRules.sync(refresh: true)
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+        ScreenRules.foreground()
+      }
+      .onOpenURL { url in
+        guard let id = FocusTicket.id(in: url) else { return }
+        guard let entry = try? FocusLedger.shared?.take(webID: id) else {
+          library.announce("This request has expired. Reload the page to check your focus settings.")
+          return
+        }
+        CastleLaunch.shared.pending = .morning(MorningVisit(entry: entry))
+      }
+      #else
       .onOpenURL { url in
         guard url.scheme == "castleam", let host = url.host,
           let destination = CastleLaunch.Destination(rawValue: host)
         else { return }
         CastleLaunch.shared.pending = destination
       }
+      #endif
       .onChange(of: phase == .active ? CastleLaunch.shared.pending : nil, initial: true) {
         openPendingDestination()
       }
@@ -218,6 +245,7 @@ final class CastleLaunch {
   var pending: Destination?
 }
 
+#if !CASTLE_SCREEN
 struct PlayDailyBriefIntent: AppIntent {
   static let title: LocalizedStringResource = "Play daily brief"
   static let description = IntentDescription("Open your portfolio reel in Castle AM.")
@@ -273,3 +301,4 @@ struct CastleShortcuts: AppShortcutsProvider {
     #endif
   }
 }
+#endif
