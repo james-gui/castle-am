@@ -11,6 +11,15 @@ let link = Reference.instagram("Watch https://www.instagram.com/reel/ABC_42/?igs
 precondition(link == "https://www.instagram.com/reel/ABC_42/")
 precondition(Reference.instagram("https://instagram.com.example.org/reel/abc/") == nil)
 precondition(Reference.parse("https://m.instagram.com/reels/ABC_42/") == link)
+for input in [
+    "https://www.instagram.com/creator/reel/ABC_42/?igsh=abc",
+    "Watch https://m.instagram.com/film.maker_2/reels/ABC_42/",
+    "instagram.com/Creator_NAME/reel/ABC_42"
+] {
+    precondition(Reference.parse(input) == link, "Creator and direct links must share an identity")
+}
+precondition(Reference.parse("https://instagram.com/film.maker_2/p/A_B-12/") ==
+             "https://www.instagram.com/p/A_B-12/")
 precondition(Reference.parse("https://instagram.com/share/reel/My_123/?igsh=private") ==
              "https://www.instagram.com/share/reel/My_123/")
 precondition(Reference.platform(link!) == "Instagram")
@@ -45,6 +54,11 @@ for input in [
     watch + "x", watch + "/etc/passwd", "https://youtu.be/iXMrCCMSr7A/path",
     watch + "&q=" + String(repeating: "a", count: 4100), "https://[",
     "https://instagram.com/reel/ABC_42/extra", "https://instagram.com/p/ab%2Fcd",
+    "https://instagram.com/reels/audio/", "https://instagram.com/reels/explore",
+    "https://instagram.com/reels/audio/1234567/", "https://instagram.com/artist/reels/",
+    "https://instagram.com/artist/reels/audio/", "https://instagram.com/artist/reel/ab%2Fcd",
+    "https://instagram.com/not..a.user/reel/ABC_42/", "https://instagram.com/../reel/ABC_42/",
+    "https://instagram.com/artist/reel/ABC_42/extra",
     "https://vm.tiktok.com.example.com/ZSabcd/", "https://www.tiktok.com/@bad/video/a/b",
     "https://evil.test@www.instagram.com/reel/ABC_42/", "https://evil.test/https://youtu.be/iXMrCCMSr7A"
 ] {

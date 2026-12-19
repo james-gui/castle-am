@@ -967,12 +967,22 @@ final class Library: ObservableObject {
     }
     saveOptions()
   }
-  func saveReference(_ item: Inspiration) {
-    references.removeAll { $0.id == item.id || (item.link != nil && $0.link == item.link) }
+  @discardableResult
+  func saveReference(_ item: Inspiration) -> Inspiration {
+    func matches(_ saved: Inspiration) -> Bool {
+      saved.id == item.id || (item.link != nil && saved.link == item.link)
+    }
+    // Saving a failed analysis for later must not erase a measured clip or
+    // a chosen look for the same URL. Keep its weight and enabled state too.
+    if item.failed, let saved = references.first(where: { !$0.failed && matches($0) }) {
+      return saved
+    }
+    references.removeAll(where: matches)
     references.insert(item, at: 0)
     references = Array(references.prefix(30))
     Self.save(references, "references")
     if (item.enabled && !item.failed) || activeMix { mix() }
+    return item
   }
   func toggleReference(_ id: String) {
     guard let index = references.firstIndex(where: { $0.id == id && !$0.failed }) else { return }
@@ -1015,7 +1025,8 @@ final class Library: ObservableObject {
       name: meta.title, link: url, source: "gemini", summary: meta.summary, style: style)
   }
   func drain() async {
-    guard visit == nil, !deliveryPending, !handlingQueue, let dir = try? Self.sharedInbox(),
+    guard !Task.isCancelled, visit == nil, !deliveryPending, !handlingQueue,
+      let dir = try? Self.sharedInbox(),
       let pending = try? Inbox.pending(in: dir),
       !pending.isEmpty
     else { return }
@@ -1035,9 +1046,15 @@ final class Library: ObservableObject {
       } else if let link = ref.link, let checked = Reference.parse(link) {
         if ref.look == "auto" && Reference.platform(checked) == "YouTube" {
           do { item = try await analyze(checked) } catch {
+            #if CASTLE_PHONE
+              let reason =
+                "Choose a look or attach a clip. YouTube analysis requires the paired simulator on your Mac."
+            #else
+              let reason = Companion.message(error)
+            #endif
             item = Inspiration(
               name: "YouTube video", link: checked, source: "bookmark",
-              summary: Companion.message(error), style: style, enabled: false, failed: true)
+              summary: reason, style: style, enabled: false, failed: true)
           }
         } else {
           item = Inspiration(
@@ -1047,14 +1064,27 @@ final class Library: ObservableObject {
       } else {
         continue
       }
+      // If the app went to the background during analysis, leave the original
+      // share queued for its next activation instead of saving a cancellation.
+      guard !Task.isCancelled else { return }
       item.id = ref.id
-      saveReference(item)
+      let retained = saveReference(item)
       if let saved: [Inspiration] = Self.read("references"),
-        saved.contains(where: { $0.id == item.id })
+        saved.contains(where: { $0.id == retained.id && $0.failed == retained.failed })
       {
         try? FileManager.default.removeItem(at: dir.appendingPathComponent(ref.id + ".json"))
       }
-      if item.failed { inspected = item }
+      if item.failed {
+        // The retry sheet can point back to the real item without persisting
+        // an error over the saved look or queuing the same request forever.
+        if !retained.failed {
+          item.id = retained.id
+          item.summary += " Your saved look is unchanged."
+        }
+        inspected = item
+      } else if item.link != nil && inspected?.failed == true && inspected?.link == item.link {
+        inspected = nil
+      }
     }
     if inspected == nil && !makingReel { announce("Reference added to your mix") }
   }

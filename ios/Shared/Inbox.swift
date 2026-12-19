@@ -89,10 +89,19 @@ struct Reference: Codable {
             }
             return "https://www.youtube.com/watch?v=" + id
         case "instagram.com", "www.instagram.com", "m.instagram.com":
-            guard let match = path.wholeMatch(of: #/(?i:\/(reels?|share\/reel|share|p))\/([A-Za-z0-9_-]{3,80})\/?/#)
-            else { return nil }
-            let type = match.1.lowercased()
-            return "https://www.instagram.com/\(type == "reels" ? "reel" : type)/\(match.2)/"
+            // Some shares include the creator before the route. Drop that prefix so a
+            // browser URL and an app share of the same reel reuse one saved look.
+            let type: String, id: Substring
+            if let match = path.wholeMatch(of: #/(?i:\/(reels?|share\/reel|share|p))\/([A-Za-z0-9_-]{3,80})\/?/#) {
+                type = match.1.lowercased()
+                id = match.2
+            } else if let match = path.wholeMatch(of: #/\/([A-Za-z0-9_.]{1,30})(?i:\/(reels?|p))\/([A-Za-z0-9_-]{3,80})\/?/#),
+                      !match.1.hasPrefix("."), !match.1.hasSuffix("."), !match.1.contains("..") {
+                type = match.2.lowercased()
+                id = match.3
+            } else { return nil }
+            if type == "reels", ["audio", "explore"].contains(id.lowercased()) { return nil }
+            return "https://www.instagram.com/\(type == "reels" ? "reel" : type)/\(id)/"
         case "tiktok.com", "www.tiktok.com", "m.tiktok.com":
             if let match = path.wholeMatch(of: #/\/@([A-Za-z0-9_.]{1,32})\/video\/([0-9]{6,24})\/?/#) {
                 return "https://www.tiktok.com/@\(match.1)/video/\(match.2)"
@@ -136,7 +145,7 @@ enum Inbox {
         }
     }
     static func folder() throws -> URL {
-        #if CASTLE_PHONE
+        #if CASTLE_PHONE && !CASTLE_SCREEN
         throw Failure.missingGroup
         #else
         guard let id = Bundle.main.object(forInfoDictionaryKey: "InboxGroup") as? String,

@@ -185,6 +185,7 @@ func film(_ id: String) -> Episode {
     await handoff()
     await shortcut()
     await referenceMix()
+    await referenceRetry()
     returnDestinations()
     await scheduledVisit()
     await changedMorningEdition()
@@ -246,6 +247,72 @@ func film(_ id: String) -> Episode {
     await until("mixed style render") { !restored.taskProgress }
     precondition(Stub.created.first?.style == library.references.combined)
     print("standby and disabled references, preset switching and rendered mix passed")
+  }
+  static func referenceRetry() async {
+    Stub.reset()
+    let folder = URL.temporaryDirectory.appending(path: "castle-retry-" + UUID().uuidString)
+    try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    Stub.inboxDirectory = folder
+    let library = Library()
+    let link = Reference.parse("https://www.youtube.com/shorts/FvZKVLYIgro?si=discard")!
+    let original = Inspiration(
+      name: "My saved clip", link: link, source: "local", summary: "Measured",
+      style: .preset(.ink))
+    library.saveReference(original)
+    library.saveReference(
+      Inspiration(name: "Other", source: "manual", summary: "", style: .preset(.pixel)))
+    library.saveOptions(immediate: true)
+    let ids = library.references.map(\.id)
+    let mix = library.options.style
+
+    // Keep link for later after pasting a previously measured Short.
+    let failure = Inspiration(
+      name: "YouTube video", link: link, source: "bookmark", summary: "Offline",
+      style: .preset(.dimensional), enabled: false, failed: true)
+    library.saveReference(failure)
+    check(library.references.map(\.id) == ids && library.options.style == mix,
+          "A failed duplicate must not replace, disable or reorder an active look")
+
+    // Share sheet → analyze. The macOS test build has no companion transport.
+    let retry = Reference.bookmark("https://youtu.be/FvZKVLYIgro", look: "auto")!
+    try! Inbox.write(retry, to: folder)
+    let interrupted = Task { @MainActor in await library.drain() }
+    interrupted.cancel()
+    await interrupted.value
+    check((try! Inbox.pending(in: folder)).map(\.id) == [retry.id]
+          && !library.makingReel && library.inspected == nil,
+          "A cancelled activation leaves the request ready for the next open")
+    await library.drain()
+    check((try! Inbox.pending(in: folder)).isEmpty, "A handled retry should leave the inbox once")
+    let restored = Library()
+    check(restored.references.map(\.id) == ids && restored.options.style == mix
+          && restored.references.last?.name == original.name
+          && restored.references.last?.source == "local" && restored.activeMix,
+          "An unavailable analyzer must leave the saved clip and mix intact on relaunch")
+    check(library.inspected?.failed == true && library.inspected?.id == original.id,
+          "The retry sheet must refer to the original saved identity")
+
+    // A deliberate replacement for the same Short still updates the mix.
+    let manual = Reference.bookmark(link, look: "editorial")!
+    try! Inbox.write(manual, to: folder)
+    await library.drain()
+    check(library.references.count == 2 && library.references.first?.id == manual.id
+          && library.references.first?.style.look == .editorial && library.inspected == nil
+          && library.references.filter({ $0.link == link }).count == 1,
+          "An explicit new choice still replaces an existing link exactly once")
+
+    // The first failure for a different URL should still create a retryable bookmark.
+    let new = Reference.bookmark("https://youtu.be/iXMrCCMSr7A", look: "auto")!
+    try! Inbox.write(new, to: folder)
+    await library.drain()
+    check(library.references.first?.id == new.id && library.references.first?.failed == true
+          && library.references.first?.enabled == false && library.inspected?.id == new.id
+          && library.references.mixSelection.first?.id == manual.id
+          && (try! Inbox.pending(in: folder)).isEmpty, "A new failed link stays available for retry")
+    library.saveOptions(immediate: true)
+    library.deactivate()
+    print("Saved styles, failed YouTube retries, cancelled shares and manual replacement passed")
   }
   static func cachedCloses() async {
     Stub.reset()
