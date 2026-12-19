@@ -10,12 +10,17 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
+    "Instagram-in-Safari.mp4": "docs/Instagram-in-Safari.mp4",
+    "Instagram-in-Safari.srt": "docs/Instagram-in-Safari.srt",
     "Safari-to-Castle.mp4": "docs/Safari-to-Castle.mp4",
     "Safari-to-Castle.srt": "docs/Safari-to-Castle.srt",
     "Castle-AM-demo.mp4": "docs/Castle-AM-demo.mp4",
     "Castle-AM-demo.srt": "docs/Castle-AM-demo.srt",
     "assets/Amazon.mp4": "ios/Reels/morning/film.mp4",
     "Data license.txt": "server/replay.LICENSE",
+    "assets/instagram-gate.png": "docs/assets/instagram-gate.png",
+    "assets/instagram-player.png": "docs/assets/instagram-player.png",
+    "assets/instagram-resume.png": "docs/assets/instagram-resume.png",
     "assets/focus-gate.png": "docs/assets/focus-gate.png",
     "assets/focus-player.png": "docs/assets/focus-player.png",
     "assets/focus-resume.png": "docs/assets/focus-resume.png",
@@ -31,7 +36,7 @@ def viewer():
     start = page.index('  <section id="setup"')
     page = page[:start] + "\n" + notes + page[page.index("</main>", start):]
     links = re.findall(r'(?:src|href|poster)="([^"]+)"', page)
-    links += re.findall(r"(?:file|subtitle):'([^']+)'", page)
+    links += re.findall(r"(?:file|subtitle|poster):'([^']+)'", page)
     linked = set()
     for url in links:
         if url.startswith("https://www.sec.gov/Archives/"):

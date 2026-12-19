@@ -50,8 +50,9 @@ video:focus-visible{outline-offset:-4px}
 #play svg{width:13px;height:13px}
 #play time{font-weight:550;opacity:.76;font-size:13px}
 #about{margin-top:14px;max-width:510px;line-height:1.45}
-.selector{grid-area:selector;display:flex;border-radius:12px;background:#191c1f;padding:4px;gap:3px}
-.selector button{flex:1;border-radius:9px;justify-content:center;text-align:center;font-size:14px;font-weight:600;min-height:41px;padding:4px 5px}
+.selector{grid-area:selector;display:grid;grid-template-columns:1fr 1.24fr .93fr .88fr;border-radius:12px;background:#191c1f;padding:4px;gap:3px}
+.selector button{border-radius:9px;text-align:center;font-size:14px;font-weight:600;letter-spacing:-.02em;min-height:42px;padding:4px 3px}
+#watch[data-layout="wide"] .selector button{font-size:13px}
 .selector [aria-pressed=true]{color:var(--bold);background:#343a3f;box-shadow:0 1px 3px #0005}
 .selector [aria-pressed=false]:hover{background:var(--line);color:white}
 #watch[data-layout="wide"]{max-width:none;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);grid-template-areas:'intro intro' 'movie selector' 'movie controls';gap:18px 34px}
@@ -74,6 +75,7 @@ video:focus-visible{outline-offset:-4px}
 #problem{margin-top:10px;font-size:14px;color:#ffaca5}
 section+section{border-top:1px solid var(--line);margin-top:40px;padding-top:38px}
 .kicker{margin-bottom:12px}
+.steps[hidden]{display:none}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:26px}
 .step{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:24px 24px 0;overflow:hidden}
 .step p{font-size:15px;margin:9px 0 24px;line-height:1.45}
@@ -99,6 +101,13 @@ ol{padding:6px 4px 0 22px}
 li{padding:4px 0 4px 4px}
 li::marker{color:var(--a)}
 footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:23px 0 35px}
+@media(min-width:981px) and (max-height:900px){
+ header{height:68px}
+ #watch{margin-top:24px;row-gap:12px}
+ .lead p{font-size:17px;line-height:1.4;margin-top:11px}
+ .clip{min-height:38px;padding:7px 2px}
+ .eyebrow{margin-top:15px}#about{margin-top:12px}
+}
 @media(max-width:980px){
  #watch{gap:16px 27px;grid-template-columns:minmax(275px,.88fr) minmax(330px,1.12fr)}
  #watch[data-layout="wide"]{grid-template-columns:minmax(0,1.6fr) minmax(308px,1fr);gap:17px}
@@ -113,7 +122,7 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
  #watch,#watch[data-layout="wide"]{grid-template-columns:1fr;grid-template-areas:'intro' 'selector' 'controls' 'movie' 'eyebrow' 'cues' 'about';gap:14px;max-width:565px;margin-top:24px}
  .lead h1 span{display:inline}
  .lead p{margin-top:10px;font-size:15px;line-height:1.45}
- .lead .kicker{display:none}
+ .lead .kicker{font-size:10px;margin-bottom:8px}
  #watch aside{display:contents}
  #watch .now{grid-area:controls}
  #watch #chapters{grid-area:eyebrow;margin:10px 0 -12px}
@@ -121,7 +130,7 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
  #watch #about{grid-area:about;margin-top:0}
  #watch .selector{scroll-margin-top:12px}
  #watch figure{border-radius:18px;padding:0;background:transparent;border:0}
- #watch .stage{width:min(100%,max(192px,25.5svh));border-radius:23px}
+ #watch .stage{width:min(100%,max(192px,24svh));border-radius:23px}
  #watch[data-layout="reel"] .stage{width:min(100%,max(241px,30.5svh))}
  #watch .now,#watch[data-layout="wide"] .now{gap:16px;justify-content:center}
  .steps{grid-template-columns:1fr;gap:20px}
@@ -139,6 +148,7 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
  #play{min-width:114px;padding:0 12px;font-size:14px;gap:6px}
 }
 @media(max-width:350px){
+ .selector{grid-template-columns:repeat(2,1fr)}
  #watch .now,#watch[data-layout="wide"] .now{gap:8px}
  #watch #play,#watch[data-layout="wide"] #play{min-width:102px;padding:0 10px;gap:4px}
  #play time{font-size:11px}
@@ -155,19 +165,20 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
 <main>
   <section id="watch" data-layout="phone" aria-labelledby="heading">
     <div class="lead">
-      <div class="kicker">iOS walkthrough · Historical replay</div>
+      <div class="kicker" id="context">Instagram in Safari · Signed out</div>
       <h1 id="heading">One brief <span>before you scroll.</span></h1>
-      <p id="intro">Tap <strong>Watch brief</strong> on Hacker News. Approve the switch to Castle&nbsp;AM, finish one reel and return to Safari.</p>
+      <p id="intro">Open Reels in Safari. Tap <strong>Watch brief</strong> and approve the switch to Castle&nbsp;AM. Go Home mid-reel and Instagram stays paused.</p>
     </div>
     <div class="selector" role="group" aria-label="Choose a film">
-      <button type="button" aria-pressed="true" data-film="0">Safari switch</button>
-      <button type="button" aria-pressed="false" data-film="1">Portfolio</button>
-      <button type="button" aria-pressed="false" data-film="2">Reel only</button>
+      <button type="button" aria-pressed="true" data-film="0">Instagram</button>
+      <button type="button" aria-pressed="false" data-film="1">Hacker News</button>
+      <button type="button" aria-pressed="false" data-film="2">Portfolio</button>
+      <button type="button" aria-pressed="false" data-film="3">Reel only</button>
     </div>
     <figure>
       <div class="stage">
-        <video id="movie" controls playsinline preload="auto" aria-label="Safari to Castle AM and back" aria-describedby="about" poster="assets/focus-gate.png" src="Safari-to-Castle.mp4">
-          <a href="Safari-to-Castle.mp4">Watch the Safari demo</a>
+        <video id="movie" controls playsinline preload="auto" aria-label="Instagram in Safari to Castle AM and back" aria-describedby="about" poster="assets/instagram-gate.png" src="Instagram-in-Safari.mp4">
+          <a href="Instagram-in-Safari.mp4">Watch the Instagram web demo</a>
         </video>
       </div>
     </figure>
@@ -175,22 +186,39 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
       <div class="now">
         <button type="button" id="play" aria-controls="movie">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1L15 8 3 15Z"/></svg>
-          <span>Play</span> <time>1:02</time>
+          <span>Play</span> <time>0:58</time>
         </button>
-        <a href="Safari-to-Castle.mp4" id="direct" target="_blank" rel="noopener">Open video ↗</a>
-        <a href="Safari-to-Castle.srt" id="subtitles" target="_blank" rel="noopener">Scene notes ↗</a>
+        <a href="Instagram-in-Safari.mp4" id="direct" target="_blank" rel="noopener">Open video ↗</a>
+        <a href="Instagram-in-Safari.srt" id="subtitles" target="_blank" rel="noopener">Scene notes ↗</a>
       </div>
       <p class="eyebrow" id="chapters">Jump to a moment</p>
       <div id="cueList" role="group" aria-labelledby="chapters"></div>
-      <p id="about" aria-live="polite">Two iOS Simulator recordings join at Resume brief. The reel’s original narration was restored in the edit.</p>
-      <noscript><p><a href="Castle-AM-demo.mp4">Portfolio</a> · <a href="../ios/Reels/morning/film.mp4">Amazon reel</a> · <a href="Castle-AM-demo.srt">Portfolio captions</a></p></noscript>
+      <p id="about" aria-live="polite">One continuous iPhone Simulator recording. The reel’s original narration was restored in the edit.</p>
+      <noscript><p><a href="Safari-to-Castle.mp4">Hacker News</a> · <a href="Safari-to-Castle.srt">Scene notes</a> · <a href="Castle-AM-demo.mp4">Portfolio</a> · <a href="../ios/Reels/morning/film.mp4">Amazon reel</a> · <a href="Castle-AM-demo.srt">Portfolio captions</a></p></noscript>
       <p id="problem" role="status" hidden>Open the video in QuickTime. Keep this page in the same folder as the movies.</p>
     </aside>
   </section>
   <section id="routine">
     <div class="kicker">The morning routine</div>
     <h2>What happens if you leave early?</h2>
-    <div class="steps">
+    <div class="steps" data-flow="instagram">
+      <div class="step">
+        <h3><span class="number">01</span>Open Reels in Safari</h3>
+        <p>In this recording, Safari shows Castle before any Instagram content. Tap <strong>Watch brief</strong> and confirm <strong>Open</strong> in the system prompt.</p>
+        <img src="assets/instagram-gate.png" width="1170" height="2532" alt="Safari shows www.instagram.com paused with Watch brief and Leave page buttons">
+      </div>
+      <div class="step">
+        <h3><span class="number">02</span>Go Home mid-reel</h3>
+        <p>Your eight positions gained $440.89. Amazon alone added $512.64. Go to the Home Screen during the story and Castle saves your position.</p>
+        <img src="assets/instagram-player.png" width="1170" height="2532" alt="The historical portfolio brief plays in Castle AM with Instagram as the return destination">
+      </div>
+      <div class="step">
+        <h3><span class="number">03</span>Reopen Safari</h3>
+        <p>Tap <strong>Resume brief</strong>, confirm <strong>Open</strong> and finish the reel. After three seconds, Safari returns to Instagram’s signed-out home page.</p>
+        <img src="assets/instagram-resume.png" width="1170" height="2532" alt="Safari still covers Instagram and offers Resume brief or Leave page">
+      </div>
+    </div>
+    <div class="steps" data-flow="news" hidden>
       <div class="step">
         <h3><span class="number">01</span>Pause the site</h3>
         <p>Pick a website and a time window. On your first visit, tap <strong>Watch brief</strong> and confirm that Safari can open Castle AM.</p>
@@ -207,14 +235,14 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
         <img src="assets/focus-resume.png" width="1170" height="2532" alt="Safari offers Resume brief on the next visit to Hacker News">
       </div>
     </div>
-    <p class="note">The recording shows a real Safari extension on iOS Simulator. Native apps use a separate Screen Time shield. The simulator accepted permission and saved the selection, but other apps still opened. A physical iPhone test is still needed.</p>
+    <p class="note">Both recordings show websites in Safari on iOS Simulator. Native apps use a separate Screen Time shield. The simulator accepted permission and saved the selection, but other apps still opened. A physical iPhone test is still needed.</p>
   </section>
   <section id="setup" aria-label="Setup">
     <div class="grid">
       <div class="intro">
         <div class="kicker">Try Castle AM</div>
         <h2>Start with Safari.</h2>
-        <p>Use a Mac with Xcode and an iPhone simulator running iOS 26.5 or later. The included October 31, 2025 replay uses eight simulated positions. Safari needs internet access to open Hacker News.</p>
+        <p>Use a Mac with Xcode and an iPhone simulator running iOS 26.5 or later. The included October 31, 2025 replay uses eight simulated positions. The live websites need internet access.</p>
         <div class="actions"><a href="DEMO.md">Demo guide ↗</a><a href="EVALUATION.md">Study plan</a></div>
       </div>
       <div>
@@ -222,16 +250,16 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
           <summary>Replay the switch in Simulator</summary>
           <ol>
             <li>Open <strong>Preview Focus.command</strong> in the source folder. The standalone app includes the narrated replay.</li>
-            <li>On Portfolio tap the sunrise. Choose <strong>Safari sites → Hacker News</strong>, select <strong>All day</strong>, enable <strong>Return automatically</strong> and tap <strong>Start focus</strong>.</li>
-            <li>In the simulated iPhone’s <strong>Settings → Apps → Safari → Extensions</strong>, enable <strong>Castle AM</strong> and allow <strong>news.ycombinator.com</strong>.</li>
-            <li>Open the site in Safari. Tap <strong>Watch brief → Open</strong>, then <strong>… → Finish later</strong>. Return to the site, tap <strong>Resume brief → Open</strong> and finish the reel.</li>
+            <li>On Portfolio, tap the sunrise. Choose <strong>Safari sites → Instagram</strong>, select <strong>All day</strong>, enable <strong>Return automatically</strong> and tap <strong>Start focus</strong>.</li>
+            <li>In the simulated iPhone’s <strong>Settings → Apps → Safari → Extensions</strong>, enable <strong>Castle AM</strong> and allow <strong>www.instagram.com</strong>.</li>
+            <li>Open <strong>www.instagram.com/reels/</strong> in Safari while signed out. Tap <strong>Watch brief → Open</strong>. After five seconds, go Home and reopen Safari. Tap <strong>Resume brief → Open</strong> and finish the reel.</li>
           </ol>
-          <p>After the three-second countdown, reload Hacker News. It stays open for the rest of the local day. If today’s reel is already complete, try again tomorrow.</p>
+          <p>Safari returns to Instagram’s home page. To try the other route, select <strong>Hacker News</strong>, allow <strong>news.ycombinator.com</strong> and use <strong>… → Finish later</strong> during playback. Finishing once clears all selected sites for the local day. Try the second route on another day.</p>
         </details>
         <details>
           <summary>Check a native app on iPhone</summary>
           <p>The <strong>CastleFocus</strong> target and its extensions need signing with the required Family Controls and App Group capabilities. On a signed iPhone build, open <strong>Morning focus → Choose apps</strong> and grant Screen Time access.</p>
-          <p>Choose one app and a window, then start focus. The expected shield asks you to tap <strong>Watch brief</strong> to open Castle. The Safari recording demonstrates the website flow only.</p>
+          <p>Choose one app and a window, then start focus. The expected shield asks you to tap <strong>Watch brief</strong> to open Castle. Both Safari recordings demonstrate the website flow only.</p>
         </details>
         <details>
           <summary>Make a new cut on the Mac</summary>
@@ -246,20 +274,28 @@ footer{margin-top:48px;flex-wrap:wrap;border-top:1px solid var(--line);padding:2
 <script>
 const films = [
   {
-    file:'Safari-to-Castle.mp4', subtitle:'Safari-to-Castle.srt', label:'Safari to Castle AM and back',
-    layout:'phone', time:'1:02', intro:document.querySelector('#intro').innerHTML,
+    file:'Instagram-in-Safari.mp4', subtitle:'Instagram-in-Safari.srt', label:'Instagram in Safari to Castle AM and back',
+    poster:'assets/instagram-gate.png', layout:'phone', time:'0:58',
+    context:document.querySelector('#context').textContent, intro:document.querySelector('#intro').innerHTML,
     info:document.querySelector('#about').textContent,
+    cues:[[0.03,'Open Instagram Reels in Safari'],[5,'Approve the switch to Castle AM'],[13.58,'Go Home during the reel'],[15.22,'Reopen Safari with the site still paused'],[21,'Resume 5.46 seconds into the reel'],[50.4,'Finish the brief'],[53.55,'Return to Safari automatically'],[55.6,'See Instagram’s signed-out page']]
+  },
+  {
+    file:'Safari-to-Castle.mp4', subtitle:'Safari-to-Castle.srt', label:'Hacker News in Safari to Castle AM and back',
+    poster:'assets/focus-gate.png', layout:'phone', time:'1:02', flow:'news', context:'Hacker News in Safari · iOS Simulator',
+    intro:'Tap <strong>Watch brief</strong> on Hacker News. Choose <strong>Finish later</strong>, then reopen the site. Finish the reel and reload the page to check it stays open.',
+    info:'Two iOS Simulator recordings join at Resume brief. The reel’s original narration was restored in the edit.',
     cues:[[0,'Open Hacker News in Safari'],[4.85,'Tap Watch brief and approve'],[12.89,'Leave with Finish later'],[18.85,'Return to the paused site'],[24.15,'Resume 5.36 seconds into the reel'],[53.51,'Finish and return to Safari'],[58.90,'Reload the unlocked site']]
   },
   {
     file:'Castle-AM-demo.mp4', subtitle:'Castle-AM-demo.srt', label:'Portfolio and reference import',
-    layout:'wide', time:'1:30',
+    layout:'wide', time:'1:30', context:'Portfolio · iOS Simulator',
     intro:'How did Amazon add $512.64 when the whole account gained $440.89? Check all eight holdings, open the filing and change the reel’s style with a clip from Photos.',
     info:'Recorded in iPhone 14 Simulator. This earlier walkthrough shortens setup and rendering waits. The reminder at the end is optional.',
     cues:[[0,'See all eight positions'],[11.6,'Watch the Amazon reel'],[46.3,'Check the filing'],[52.75,'Import a reference from Photos'],[69.3,'See the new cut'],[82.1,'Try the recall test']]
   },
   {
-    file:'../ios/Reels/morning/film.mp4', label:'Amazon earnings replay', layout:'reel', time:'0:35',
+    file:'../ios/Reels/morning/film.mp4', label:'Amazon earnings replay', layout:'reel', time:'0:35', context:'Market replay · October 31, 2025',
     intro:'Start with the portfolio’s daily result. Then see how Amazon, Tesla and the other six holdings shaped the close on October 31, 2025.',
     info:'The original vertical reel includes narration and on-screen captions. These chapter buttons are for review. The in-app morning player has no forward controls.',
     cues:[[0,'Your daily change'],[6.06,'Amazon’s contribution'],[12.14,'Cloud revenue and profit'],[20.29,'Tesla’s contribution'],[23.29,'The other six stocks'],[30.77,'Closing balance']]
@@ -273,7 +309,6 @@ const play = document.querySelector('#play');
 const subtitle = document.querySelector('#subtitles');
 const stage = document.querySelector('.stage');
 const selector = document.querySelector('.selector');
-const poster = video.getAttribute('poster');
 let selected = 0;
 let pendingTime = null;
 
@@ -320,7 +355,7 @@ function switchFilm(index) {
     pendingTime = null;
     selected = index;
     problem.hidden = true;
-    if (index === 0) video.setAttribute('poster',poster);
+    if (film.poster) video.setAttribute('poster',film.poster);
     else video.removeAttribute('poster');
     video.src = film.file;
     video.setAttribute('aria-label',film.label);
@@ -329,12 +364,14 @@ function switchFilm(index) {
   }
   document.querySelector('#watch').dataset.layout = film.layout;
   document.querySelector('#direct').href = film.file;
+  document.querySelector('#context').textContent = film.context;
+  document.querySelectorAll('[data-flow]').forEach(flow => flow.hidden = flow.dataset.flow !== (film.flow || 'instagram'));
   document.querySelector('#intro').innerHTML = film.intro;
   document.querySelector('#about').textContent = film.info;
   subtitle.hidden = !film.subtitle;
   if (film.subtitle) {
     subtitle.href = film.subtitle;
-    subtitle.textContent = index === 0 ? 'Scene notes ↗' : 'Captions ↗';
+    subtitle.textContent = film.layout === 'phone' ? 'Scene notes ↗' : 'Captions ↗';
   } else subtitle.removeAttribute('href');
   buttons.forEach((button,n) => button.setAttribute('aria-pressed', String(index === n)));
   list.replaceChildren();
