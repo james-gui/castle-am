@@ -10,15 +10,15 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
-    "Before-the-scroll.mp4": "docs/Before-the-scroll.mp4",
-    "Before-the-scroll.srt": "docs/Before-the-scroll.srt",
+    "Safari-to-Castle.mp4": "docs/Safari-to-Castle.mp4",
+    "Safari-to-Castle.srt": "docs/Safari-to-Castle.srt",
     "Castle-AM-demo.mp4": "docs/Castle-AM-demo.mp4",
     "Castle-AM-demo.srt": "docs/Castle-AM-demo.srt",
     "assets/Amazon.mp4": "ios/Reels/morning/film.mp4",
     "Data license.txt": "server/replay.LICENSE",
-    "assets/morning-switch.png": "docs/assets/morning-switch.png",
-    "assets/morning-playing.png": "docs/assets/morning-playing.png",
-    "assets/morning-resume.png": "docs/assets/morning-resume.png",
+    "assets/focus-gate.png": "docs/assets/focus-gate.png",
+    "assets/focus-player.png": "docs/assets/focus-player.png",
+    "assets/focus-resume.png": "docs/assets/focus-resume.png",
 }
 
 
@@ -26,14 +26,13 @@ def viewer():
     """Keep the player and replace the developer setup with product decisions."""
     page = (ROOT / "docs/Watch.html").read_text(encoding="utf-8")
     notes = (ROOT / "docs/assets/design-notes.html").read_text(encoding="utf-8")
-    page = page.replace("Set up on iPhone ↓", "Design notes ↓")
+    page = page.replace("Try it in iOS ↓", "Design notes ↓")
     page = page.replace("../ios/Reels/morning/film.mp4", "assets/Amazon.mp4")
     start = page.index('  <section id="setup"')
     page = page[:start] + "\n" + notes + page[page.index("</main>", start):]
-    # The phone disclosure is specific to the Xcode guide.
-    start = page.index("""document.querySelector('a[href="#setup"]')""")
-    page = page[:start] + page[page.index("switchFilm(0);", start):]
-    links = re.findall(r'(?:src|href)="([^"]+)"', page) + re.findall(r"file:'([^']+)'", page)
+    links = re.findall(r'(?:src|href|poster)="([^"]+)"', page)
+    links += re.findall(r"(?:file|subtitle):'([^']+)'", page)
+    linked = set()
     for url in links:
         if url.startswith("https://www.sec.gov/Archives/"):
             continue
@@ -41,6 +40,9 @@ def viewer():
             continue
         if unquote(url) not in FILES:
             raise ValueError(f"Unexpected walkthrough link: {url}")
+        linked.add(unquote(url))
+    if missing := set(FILES) - linked:
+        raise ValueError(f"Unlinked walkthrough files: {sorted(missing)}")
     return page.encode("utf-8")
 
 
