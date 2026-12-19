@@ -13,10 +13,14 @@ extension MorningGate {
   #endif
 }
 
-/// Shortcuts can pass the name from Get Current App. Discard everything except a
-/// recognized app identifier. Never turn an input string into an executable URL.
+/// Return destinations always use routes supplied by Castle. A visit never
+/// turns an incoming app label, URL, or site-supplied value into a callback.
 enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
-  case previous, instagram, tiktok, youtube, reddit, twitter, shortcuts, maps
+  case previous, instagram, tiktok, youtube, reddit, twitter
+  #if !CASTLE_SCREEN
+  case shortcuts
+  #endif
+  case maps
   #if CASTLE_SCREEN
   case webInstagram, webYouTube, webTikTok, webReddit, webNews
   static let selectable: [Self] = [.previous, .instagram, .tiktok, .youtube, .reddit, .twitter, .maps]
@@ -53,13 +57,16 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
     case .youtube: "YouTube"
     case .reddit: "Reddit"
     case .twitter: "X"
+    #if !CASTLE_SCREEN
     case .shortcuts: "Shortcuts"
+    #endif
     case .maps: "Maps"
     #if CASTLE_SCREEN
     case .webInstagram, .webYouTube, .webTikTok, .webReddit, .webNews: site?.name ?? "Browser"
     #endif
     }
   }
+  #if !CASTLE_SCREEN
   static func resolve(_ name: String?, fallback: Self = .previous) -> Self {
     guard let value = name?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty
     else { return fallback }
@@ -75,6 +82,8 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
     default: return .previous
     }
   }
+  #endif
+
   // No account parameters, market data or callback addresses leave the app.
   var routes: [URL] {
     let values: [String]
@@ -85,7 +94,9 @@ enum ReturnApp: String, CaseIterable, Sendable, Identifiable {
     case .youtube: values = ["https://www.youtube.com/", "youtube://"]
     case .reddit: values = ["https://www.reddit.com/", "reddit://"]
     case .twitter: values = ["https://x.com/", "twitter://"]
+    #if !CASTLE_SCREEN
     case .shortcuts: values = ["shortcuts://"]
+    #endif
     case .maps: values = ["maps://"]
     #if CASTLE_SCREEN
     case .webInstagram, .webYouTube, .webTikTok, .webReddit, .webNews:
@@ -112,7 +123,9 @@ struct MorningVisit: Identifiable, Equatable, Sendable {
   #endif
   static let returnKey = "morningReturnApp"
   static let autoKey = "morningAutoReturn"
+  #if !CASTLE_SCREEN
   static let allowSkipKey = "morningAllowsSkip"
+  #endif
   let id = UUID()
   let day: String
   let destination: ReturnApp

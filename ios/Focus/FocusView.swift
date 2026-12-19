@@ -18,6 +18,9 @@ import SwiftUI
 
   var needsSetup: Bool {
     guard enabled, let saved else { return false }
+    #if targetEnvironment(simulator)
+    if saved.choices.sites.isEmpty && saved.choices.selection != nil { return true }
+    #endif
     return saved.refreshFailed || (!saved.choices.sites.isEmpty && extensionEnabled != true)
   }
 
@@ -28,11 +31,18 @@ import SwiftUI
     if !saved.choices.sites.isEmpty && extensionEnabled != true {
       return extensionEnabled == false ? "Set up Safari" : "Check Safari"
     }
+    #if targetEnvironment(simulator)
+    if saved.choices.sites.isEmpty && saved.choices.selection != nil { return "Test on iPhone" }
+    #endif
     switch saved.status {
     case .consumed: return "Done today"
     case .skipped: return "Skipped today"
     case .unfinished: return "In progress"
-    default: return saved.active ? "On now" : "Scheduled"
+    default:
+      #if targetEnvironment(simulator)
+      if saved.active && saved.choices.selection != nil { return "Safari on" }
+      #endif
+      return saved.active ? "On now" : "Scheduled"
     }
   }
 
@@ -233,7 +243,8 @@ struct MorningRedirectSettings: View {
       }
     }
   }
-private var schedule: some View {
+
+  private var schedule: some View {
     VStack(alignment: .leading, spacing: 10) {
       Heading("When")
       VStack(spacing: 0) {

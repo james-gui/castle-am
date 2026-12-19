@@ -11,7 +11,12 @@ struct MorningPlayback: View {
   @Environment(\.scenePhase) private var phase
   @StateObject private var movie = Projection()
   @AppStorage("morningMuted") private var muted = false
+  #if CASTLE_SCREEN
+  // Only a failed delivery or decoder offers an emergency release in Focus.
+  private let allowSkip = false
+  #else
   @AppStorage(MorningVisit.allowSkipKey) private var allowSkip = false
+  #endif
   @State private var leaving = false
   @State private var outcome: MorningOutcome?
   @State private var progressIssue = false
@@ -485,9 +490,11 @@ private struct MorningFinish: View {
       Button("Stay in Castle") { library.endVisit(visit.id) }
       Button("Close", role: .cancel) {}
     } message: {
-      Text(
-        "Check that \(visit.destination.label) is installed. You can also swipe right along the bottom edge to switch back."
-      )
+      if visit.destination.isSite {
+        Text("You’re done for today. Reopen the site in Safari or swipe right along the bottom edge to switch back.")
+      } else {
+        Text("Check that \(visit.destination.label) is installed. You can also swipe right along the bottom edge to switch back.")
+      }
     }
     .onChange(of: phase) { _, state in
       if state != .active {
