@@ -4,6 +4,7 @@ import argparse
 import filecmp
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,59 @@ sys.path.insert(0, str(ROOT))
 from server import bridge, brief, inspire, market, replay  # noqa: E402
 
 REELS = {"morning": "dimensional", "arcade": "pixel", "noir": "ink", "tape": "editorial"}
+FOCUS_EXTENSIONS = {
+    "CastleFocusShare": ("share", "com.apple.share-services", "ShareViewController"),
+    "CastleMonitor": ("monitor", "com.apple.deviceactivity.monitor-extension", "CastleMonitor"),
+    "CastleShield": ("shield", "com.apple.ManagedSettingsUI.shield-configuration-service", "CastleShield"),
+    "CastleShieldAction": ("action", "com.apple.ManagedSettings.shield-action-service", "CastleShieldAction"),
+    "CastleSafari": ("safari", "com.apple.Safari.web-extension", "SafariHandler"),
+}
+
+
+def simulator_entitlements(binary):
+    # Simulator reads these from the Mach-O section, not the ad-hoc signing blob.
+    dump = subprocess.check_output([
+        "xcrun", "dyld_info", "-arch", os.uname().machine, "-section", "__TEXT", "__entitlements", binary,
+    ], text=True)
+    rows = [line.partition(":")[2] for line in dump.splitlines() if line.startswith("0x")]
+    assert rows, f"Missing Simulator entitlements in {binary.name}"
+    return plistlib.loads(bytes.fromhex(" ".join(rows)))
+
+
+def check_focus(bundle):
+    app = plistlib.loads((bundle / "Info.plist").read_bytes())
+    identifier = app["CFBundleIdentifier"]
+    group = "group." + identifier
+    assert identifier.endswith(".focus") and app["CFBundleExecutable"] == "CastleFocus"
+    assert any("castlefocus" in item["CFBundleURLSchemes"] for item in app["CFBundleURLTypes"])
+    plugins = {path.stem: path for path in (bundle / "PlugIns").glob("*.appex")}
+    assert plugins.keys() == FOCUS_EXTENSIONS.keys(), f"Unexpected Focus extensions: {sorted(plugins)}"
+    simulator = "iPhoneSimulator" in app["CFBundleSupportedPlatforms"]
+    if simulator:
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
+    for name, path in {"CastleFocus": bundle, **plugins}.items():
+        info = plistlib.loads((path / "Info.plist").read_bytes())
+        binary = path / name
+        assert info["CFBundleExecutable"] == name and binary.is_file() and os.access(binary, os.X_OK), name
+        assert info["InboxGroup"] == group, f"{name} has a different App Group in Info.plist"
+        assert info["CFBundleSupportedPlatforms"] == app["CFBundleSupportedPlatforms"], name
+        if name in plugins:
+            suffix, point, principal = FOCUS_EXTENSIONS[name]
+            assert info["CFBundleIdentifier"] == f"{identifier}.{suffix}", name
+            extension = info["NSExtension"]
+            assert extension["NSExtensionPointIdentifier"] == point, name
+            assert extension["NSExtensionPrincipalClass"] == f"{name}.{principal}", name
+        if simulator:
+            permissions = simulator_entitlements(binary)
+            assert permissions.get("com.apple.security.application-groups") == [group], f"{name} App Group entitlement"
+            needs_controls = name not in ("CastleFocusShare", "CastleSafari")
+            assert permissions.get("com.apple.developer.family-controls", False) is needs_controls, (
+                f"{name} Family Controls entitlement"
+            )
+    for filename in ("manifest.json", "background.js", "gate.js"):
+        source = ROOT / "ios/Focus/Safari" / filename
+        assert filecmp.cmp(source, plugins["CastleSafari"] / filename, shallow=False), filename
+    print("Verified the Focus URL scheme, App Group, five embedded extensions and Safari scripts.", flush=True)
 
 
 def stage_files(stage, bundle):
@@ -125,10 +179,12 @@ def fixtures(stage):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bundle", type=Path, help="also compare the built CastleAM.app with the sources")
+    parser.add_argument("--bundle", type=Path, help="also compare a built Castle app with the sources")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without Python optimizations so all assertions execute.")
+    if args.bundle and args.bundle.name == "CastleFocus.app":
+        check_focus(args.bundle)
     with TemporaryDirectory(prefix="castle-native-") as scratch:
         stage = Path(scratch)
         stage_files(stage, args.bundle)

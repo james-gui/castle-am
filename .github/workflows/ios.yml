@@ -5,8 +5,8 @@ permissions:
   contents: read
 jobs:
   simulator:
-    runs-on: macos-15
-    timeout-minutes: 12
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -14,11 +14,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Select Xcode with an iOS 26.5 or later Simulator SDK
+        run: |
+          set -eo pipefail
+          for app in /Applications/Xcode_26.6.app /Applications/Xcode.app /Applications/Xcode_26.5.app; do
+            test -d "$app" || continue
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version) || continue
+            if python3 -c 'import sys; sys.exit(tuple(map(int, sys.argv[1].split("."))) < (26, 5))' "$sdk"; then
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "::error::Castle Focus requires Xcode 26.5 or later."
+          exit 1
+      - name: Check Screen Time handoffs, Safari and portfolio logic
+        run: |
+          set -eo pipefail
+          tests/focus/run.sh
+          node --test tests/focus-safari/focus.test.mjs
+          node tests/engine.test.js
       - name: Build iPhone app and share extension
         run: |
           set -eo pipefail
           python3 -B -m unittest server.test_bridge server.test_market server.test_inspire server.test_brief tests.test_launcher tests.test_phone_export tests.test_phone_folder
-          xcodebuild -version
           xcodebuild -project ios/CastleAM.xcodeproj -scheme CastleAM -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/build.log"
@@ -49,10 +69,23 @@ jobs:
           test "$(plutil -extract UIFileSharingEnabled raw "$PHONE/Info.plist")" = true
           grep -aq MorningCheckIntent "$PHONE/Metadata.appintents/extract.actionsdata"
           python3 -I -B tests/native/check.py --bundle "$PHONE"
+      - name: Check standalone and paired Castle Focus with all five extensions
+        run: |
+          set -eo pipefail
+          # Keep each target's own entitlements and sign locally for Simulator.
+          args=(-quiet -project ios/CastleAM.xcodeproj -scheme CastleFocus -configuration Debug
+                -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+                -derivedDataPath "$RUNNER_TEMP/FocusDD" AD_HOC_CODE_SIGNING_ALLOWED=YES
+                CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-)
+          FOCUS="$RUNNER_TEMP/FocusDD/Build/Products/Debug-iphonesimulator/CastleFocus.app"
+          xcodebuild "${args[@]}" build
+          python3 -I -B tests/native/check.py --bundle "$FOCUS"
+          xcodebuild "${args[@]}" CASTLE_FOCUS_MODE=CASTLE_PAIRED build
+          python3 -I -B tests/native/check.py --bundle "$FOCUS"
       - name: Boot iPhone and open the installed app
         run: |
           set -eo pipefail
-          DEVICE=$(python3 -c 'from tools.run_simulator import iphone; print(iphone()["udid"])')
+          DEVICE=$(python3 -c 'from tools.run_simulator import iphone; print(iphone(focus=True)["udid"])')
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$APP"
           PID=$(xcrun simctl launch "$DEVICE" com.jamesgui.castleam | awk '/com.jamesgui.castleam:/ { print $NF }')
