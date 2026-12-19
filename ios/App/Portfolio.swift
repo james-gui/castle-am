@@ -119,9 +119,11 @@ struct Portfolio: View {
   @ObservedObject private var health = FocusStatus.shared
   private var redirectOn: Bool { health.enabled && !health.needsSetup }
   private var redirectLabel: String { health.label }
+  private var morningDue: Bool { health.saved?.active == true }
   #else
   @State private var redirectOn = false
   private var redirectLabel: String { redirectOn ? "On" : "Off" }
+  private var morningDue: Bool { false }
   #endif
   enum Order: String, CaseIterable {
     case impact = "Daily impact"
@@ -175,7 +177,7 @@ struct Portfolio: View {
           impact: { showImpact = true }
         )
         .id(book.asOf).padding(.top, 19)
-        BriefCard(item: library.preferred, book: book)
+        BriefCard(item: library.preferred, book: book, morningDue: morningDue)
           .padding(.top, 17)
         HStack(spacing: 8) {
           Heading("Holdings")
@@ -285,7 +287,10 @@ struct BriefCard: View {
   let item: Episode?
   let book: Market
   var expanded = false
+  var morningDue = false
 
+  // Keep the library browsable and never put one edition's checkpoint on another.
+  private var canStartMorning: Bool { morningDue && item != nil && pending?.filmID == nil }
   private var matching: MorningPass? {
     guard let item, pending?.filmID == item.id else { return nil }
     return pending
@@ -301,6 +306,7 @@ struct BriefCard: View {
       return "Resume morning reel. " + item.displayTitle + ". "
         + timeText(ceil(max(0, item.duration - saved))) + " left"
     }
+    if canStartMorning { return "Watch morning reel. " + item.displayTitle + ". " + item.watchTime }
     if !expanded { return "Play brief. " + item.displayTitle + ". " + item.watchTime }
     return (saved > 0 ? "Resume " : "Play ") + item.displayTitle + ", " + item.watchTime
   }
@@ -314,17 +320,37 @@ struct BriefCard: View {
     }
   }
 
+  private func play() {
+    if let matching { resume(matching); return }
+    guard let item else { library.makingReel = true; return }
+    Task {
+      #if CASTLE_SCREEN
+      if canStartMorning {
+        guard library.visit == nil, library.playback == nil, !library.deliveryPending else { return }
+        do {
+          if let entry = try FocusLedger.shared?.startHere() {
+            await library.beginVisit(MorningVisit(destination: .previous, pass: entry.pass, inApp: true))
+            return
+          }
+          // The window might have closed since the card was drawn.
+          FocusStatus.shared.refresh()
+        } catch {
+          library.announce("Couldn’t start Morning focus. Check your settings and try again.")
+          return
+        }
+      }
+      #endif
+      await library.play(item, from: saved)
+    }
+  }
+
   var body: some View {
     VStack(spacing: 8) {
-      Button {
-        if let matching { resume(matching) }
-        else if let item { Task { await library.play(item, from: saved) } }
-        else { library.makingReel = true }
-      } label: {
+      Button(action: play) {
         BriefPoster(
           item: item, market: book, expanded: expanded, saved: saved,
           waiting: library.pendingPlay != nil && (!expanded || library.pendingPlay == item?.id),
-          morning: matching != nil)
+          morning: matching != nil || canStartMorning)
       }.buttonStyle(SoftPress()).accessibilityLabel(label)
       if !expanded, matching == nil, let pending, pending.filmID != nil {
         // A later market update can change the hero while the earlier reel

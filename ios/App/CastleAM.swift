@@ -80,6 +80,9 @@ struct CastleHome: View {
         }
       }
       #if CASTLE_SCREEN
+      .task(id: phase) {
+        if phase == .active { await FocusStatus.shared.followClock() }
+      }
       .onReceive(NotificationCenter.default.publisher(for: ManagedSettingsStore.TokenExpiryMessage.name)) { _ in
         try? ScreenRules.sync(refresh: true)
         FocusStatus.shared.refresh()

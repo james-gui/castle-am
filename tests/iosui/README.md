@@ -63,6 +63,14 @@ The test confirms Apple’s site loads normally, then opens Hacker News in Safar
 
 Run on a fresh fixture or a copy made before watching to repeat the complete trip on the same day. This test exercises Safari web access. Verifying an installed app shield requires a separate device test with Screen Time permission. See [the setup and verification guide](../../docs/FOCUS.md).
 
+### Watch from Portfolio
+
+On a separate fresh fixture with **Hacker News** selected, Safari permission granted and an active window, open the featured card, leave early, restart and complete the watch. This test checks the in-app completion stays in Castle and that Safari opens without a second watch.
+
+```sh
+tests/iosui/run.sh "$device" "$scratch/Portfolio" --focus FocusUI/testPortfolioWatch
+```
+
 ### Instagram in Safari
 
 For the optional social site check, use a second disposable simulator with no watch recorded today. Select **Instagram** under **Safari sites** in Castle, save **All day**, allow instagram.com for the Castle extension in Settings, and open [Instagram Reels](https://www.instagram.com/reels/) in Safari. Wait for **Watch brief** to be visible before running this test. Instagram may take a while to load. No login is necessary.

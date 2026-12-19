@@ -46,6 +46,17 @@ import SwiftUI
     }
   }
 
+  /// Keep an already-visible card or settings sheet in step with the site
+  /// rule when a local minute changes. Foregrounding always refreshes separately.
+  func followClock() async {
+    while !Task.isCancelled {
+      let seconds = 60.05 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+      do { try await Task.sleep(for: .seconds(seconds)) }
+      catch { return }
+      if enabled { saved = try? FocusLedger.shared?.snapshot() }
+    }
+  }
+
   func refresh() {
     saved = try? FocusLedger.shared?.snapshot()
     checking?.cancel()

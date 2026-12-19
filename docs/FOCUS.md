@@ -30,7 +30,7 @@ The browser demo uses a Safari Web Extension. It has no Shortcuts dependency. No
 ## How the morning works
 
 - **Morning** runs from 5 AM until noon in local time. **All day** resets at local midnight. A **Custom** window must be at least 15 minutes within a single day. A saved rule stays active while you edit. Closing the sheet discards the draft.
-- Castle stores an interrupted film ID and playback position. A later edition cannot silently replace the story mid-watch. Opening a regular library film lets you browse freely. Use **Morning focus → Watch brief** to count a watch directly in Castle.
+- Castle stores an interrupted film ID and playback position. A later edition cannot silently replace the story mid-watch. During an active window, the featured **Watch** card on Portfolio and **Morning focus → Watch brief** both count for today. The **Reels** library keeps its normal viewing controls.
 - Both entry points use the same local-day record. During a visit, a page gets a short-lived request to open the player. A new request must still match the active window and selection. Castle saves completion before releasing its own shields or starting the return countdown.
 - The owner can turn off Focus, revoke access, close a tab or leave Castle. Playback failures have an emergency exit. This measures a completed playback, with no attempt to measure attention.
 - The rule and bundled replay work without an online generator. A web page needs connectivity. For fresh market data follow [morning delivery](MORNING.md#get-a-fresh-personal-reel-each-morning). The render schedule and focus window are independent.

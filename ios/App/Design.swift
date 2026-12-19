@@ -252,6 +252,7 @@ struct BriefPoster: View {
   private var action: String {
     guard let item else { return "Create reel" }
     if morning {
+      if saved <= 0 { return "Watch  ·  " + item.watchTime }
       return "Resume  ·  " + timeText(ceil(max(0, item.duration - saved))) + " left"
     }
     return (saved > 0 ? "Resume" : "Play") + "  ·  " + item.watchTime

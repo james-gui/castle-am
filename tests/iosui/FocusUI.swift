@@ -122,6 +122,52 @@ import XCTest
     return try XCTUnwrap(parts.first) * 60 + (try XCTUnwrap(parts.last))
   }
 
+  /// A deliberate watch from Portfolio should release the selected site too.
+  func testPortfolioWatch() throws {
+    continueAfterFailure = false
+    castle.launch()
+    let featured = castle.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Watch morning reel.'")).firstMatch
+    XCTAssertTrue(featured.waitForExistence(timeout: 10), "Start an active window on an unwatched day first.")
+    snap("Unwatched morning on Portfolio")
+    featured.tap()
+    XCTAssertTrue(castle.staticTexts["Morning reel"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertFalse(castle.sliders.firstMatch.exists)
+    let deadline = Date().addingTimeInterval(10)
+    while try elapsed() < 3, Date() < deadline {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    }
+    let before = try elapsed()
+    XCTAssertGreaterThanOrEqual(before, 3)
+    castle.buttons["Leave early"].firstMatch.tap()
+    castle.buttons["Finish later"].firstMatch.tap()
+    let pending = castle.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Resume morning reel.'")).firstMatch
+    XCTAssertTrue(pending.waitForExistence(timeout: 6))
+    snap("Resume on Portfolio")
+    castle.terminate()
+    castle.launch()
+    XCTAssertTrue(pending.waitForExistence(timeout: 10))
+    pending.tap()
+    XCTAssertTrue(progress.waitForExistence(timeout: 8))
+    let after = try elapsed()
+    XCTAssertGreaterThanOrEqual(after, before - 1)
+    XCTAssertLessThanOrEqual(after, before + 4)
+    XCTAssertTrue(castle.staticTexts["You’re caught up"].waitForExistence(timeout: 90))
+    XCTAssertFalse(castle.buttons["Stay in Castle"].exists)
+    XCTAssertEqual(castle.state, .runningForeground)
+    snap("Finished inside Castle")
+    castle.buttons["Close"].firstMatch.tap()
+    let ordinary = castle.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play brief.'")).firstMatch
+    XCTAssertTrue(ordinary.waitForExistence(timeout: 6))
+    XCTAssertFalse(featured.exists)
+    XCTAssertFalse(pending.exists)
+    snap("Portfolio after watching")
+    web.open(try XCTUnwrap(URL(string: "https://news.ycombinator.com/")))
+    XCTAssertTrue(web.links["Hacker News"].firstMatch.waitForExistence(timeout: 15))
+    XCTAssertFalse(web.links["Watch brief"].waitForExistence(timeout: 2))
+    XCTAssertFalse(web.links["Resume brief"].exists)
+    snap("No second watch in Safari")
+  }
+
   /// Start with a visible, already loaded instagram.com/reels/ tab in Safari.
   /// This optional test uses Home without visiting the player's exit sheet.
   func testInstagramWebRoundTrip() throws {
